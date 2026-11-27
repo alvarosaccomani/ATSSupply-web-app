@@ -74,26 +74,28 @@ export class DashboardComponent implements OnInit {
   private readonly _companyMenusService = inject(CompanyMenusService);
   private readonly _customerService = inject(CustomerService);
 
+  readonly isOwner = this._companyContext.isOwner;
+  readonly isSeller = this._companyContext.isSeller;
   readonly showProduction = this._companyContext.canProduce;
   readonly showSales = this._companyContext.hasSales;
   readonly role = this._companyContext.activeRole;
 
   // Permisos según rol operativo
   readonly showOrdersHistory = computed<boolean>(
-    () => this.showSales() && (this.role() === 'OWNER' || this.role() === 'SELLER')
+    () => this.showSales() && (this.isOwner() || this.isSeller())
   );
   readonly showCustomers = computed<boolean>(
-    () => this.showSales() && (this.role() === 'OWNER' || this.role() === 'SELLER')
+    () => this.showSales() && (this.isOwner() || this.isSeller())
   );
   readonly showProducts = computed<boolean>(
-    () => this.role() === 'OWNER' || this.role() === 'SELLER'
+    () => this.isOwner() || this.isSeller()
   );
-  readonly showPriceTiers = computed<boolean>(() => this.role() === 'OWNER');
+  readonly showPriceTiers = computed<boolean>(() => this.isOwner());
   readonly showMachines = computed<boolean>(
-    () => this.showProduction() && this.role() === 'OWNER'
+    () => this.showProduction() && this.isOwner()
   );
-  readonly showStockMovements = computed<boolean>(() => this.role() === 'OWNER');
-  readonly showTeam = computed<boolean>(() => this.role() === 'OWNER');
+  readonly showStockMovements = computed<boolean>(() => this.isOwner());
+  readonly showTeam = computed<boolean>(() => this.isOwner());
 
   // Estados de carga y feedback
   readonly isLoading = signal<boolean>(false);
