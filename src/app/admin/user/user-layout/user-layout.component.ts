@@ -59,24 +59,26 @@ export class UserLayoutComponent {
   readonly role = this.companyContext.activeRole;
 
   // Permisos según rol real y módulos operativos
+  readonly isOwner = this.companyContext.isOwner;
+  readonly isSeller = this.companyContext.isSeller;
   readonly showProduction = this.companyContext.canProduce;
   readonly showOrders = this.companyContext.canTakeOrders;
   readonly showDelivery = this.companyContext.canDeliver;
   readonly showOrdersHistory = computed<boolean>(
-    () => this.companyContext.hasSales() && (this.role() === 'OWNER' || this.role() === 'SELLER')
+    () => this.companyContext.hasSales() && (this.isOwner() || this.isSeller())
   );
   readonly showCustomers = computed<boolean>(
-    () => this.companyContext.hasSales() && (this.role() === 'OWNER' || this.role() === 'SELLER')
+    () => this.companyContext.hasSales() && (this.isOwner() || this.isSeller())
   );
   readonly showProducts = computed<boolean>(
-    () => this.role() === 'OWNER' || this.role() === 'SELLER'
+    () => this.isOwner() || this.isSeller()
   );
-  readonly showPriceTiers = computed<boolean>(() => this.role() === 'OWNER');
+  readonly showPriceTiers = computed<boolean>(() => this.isOwner());
   readonly showMachines = computed<boolean>(
-    () => this.companyContext.hasProduction() && this.role() === 'OWNER'
+    () => this.companyContext.hasProduction() && this.isOwner()
   );
-  readonly showStockMovements = computed<boolean>(() => this.role() === 'OWNER');
-  readonly showTeam = computed<boolean>(() => this.role() === 'OWNER');
+  readonly showStockMovements = computed<boolean>(() => this.isOwner());
+  readonly showTeam = computed<boolean>(() => this.isOwner());
   readonly showApplicationConfig = computed<boolean>(() => this.companyContext.hasSysAdminRole());
 
   // Menús cargados del backend
