@@ -38,6 +38,7 @@ export interface OrderCreateInput {
   ord_notes?: string | null;
   details: {
     prd_uuid: string;
+    prdv_uuid?: string | null;
     ordd_quantity: number;
     ordd_unitprice: number;
     ordd_subtotal?: number;
