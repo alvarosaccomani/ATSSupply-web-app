@@ -3,6 +3,7 @@ export interface OrderDetailInterface {
   ord_uuid: string;
   ordd_uuid: string;
   prd_uuid: string;
+  prdv_uuid?: string | null;
   ordd_quantity: number;
   ordd_unitprice: number;
   ordd_subtotal: number;
