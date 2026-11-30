@@ -6,7 +6,10 @@
     </h4>
     <small class="text-muted">Administración centralizada de artículos, stock crítico y listas de precios</small>
   </div>
-  <div>
+  <div class="d-flex align-items-center gap-2">
+    <button type="button" class="btn btn-outline-secondary fw-semibold px-3 py-2" (click)="openCostParamsModal()">
+      <i class="bi bi-sliders me-1"></i>Parámetros de Costo
+    </button>
     <button type="button" class="btn btn-primary fw-semibold px-3 py-2" (click)="openCreateModal()">
       <i class="bi bi-plus-circle me-1"></i>Nuevo Producto
     </button>
@@ -184,6 +187,24 @@
             </td>
             <td class="pe-3 text-end">
               <div class="btn-group btn-group-sm">
+                <button
+                  type="button"
+                  class="btn btn-outline-primary"
+                  title="Gestionar Variantes (Colores/Tamaños)"
+                  (click)="openVariantsModal(product)"
+                >
+                  <i class="bi bi-boxes"></i>
+                </button>
+                @if (product.prd_type === 'FINISHED') {
+                  <button
+                    type="button"
+                    class="btn btn-outline-info"
+                    title="Operaciones y Escandallo de Costos"
+                    (click)="openCostingModal(product)"
+                  >
+                    <i class="bi bi-calculator"></i>
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-outline-secondary"
@@ -482,6 +503,491 @@
               <i class="bi bi-check2-circle me-1"></i>
               {{ isEditing() ? 'Actualizar Producto' : 'Crear Producto' }}
             }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================== -->
+<!-- MODAL: GESTIÓN DE VARIANTES DE PRODUCTO                        -->
+<!-- ============================================================== -->
+@if (isVariantsModalOpen()) {
+  <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-light">
+          <div>
+            <h5 class="modal-title fw-bold text-dark mb-0">
+              <i class="bi bi-boxes text-primary me-2"></i>Variantes de: {{ selectedProductForVariants()?.prd_name }}
+            </h5>
+            <small class="text-muted">Gestión de colores de filamento, tamaños y acabados para stock y pedidos</small>
+          </div>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeVariantsModal()"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <!-- Formulario rápido para agregar variante -->
+          <div class="border rounded-3 p-3 bg-light mb-4">
+            <h6 class="fw-bold mb-3 small text-uppercase text-secondary">
+              <i class="bi bi-plus-circle me-1"></i>Agregar Nueva Variante
+            </h6>
+            <div class="row g-2 align-items-end">
+              <div class="col-12 col-sm-3">
+                <label class="form-label small fw-semibold mb-1">Color de Filamento</label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="Ej: Blanco, Bronce..."
+                  [ngModel]="variantFormColor()"
+                  (ngModelChange)="variantFormColor.set($event)"
+                />
+              </div>
+              <div class="col-12 col-sm-3">
+                <label class="form-label small fw-semibold mb-1">Tamaño</label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="Ej: 12 cm, 16 cm..."
+                  [ngModel]="variantFormSize()"
+                  (ngModelChange)="variantFormSize.set($event)"
+                />
+              </div>
+              <div class="col-12 col-sm-3">
+                <label class="form-label small fw-semibold mb-1">Acabado</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="variantFormFinish()"
+                  (ngModelChange)="variantFormFinish.set($event)"
+                >
+                  <option value="Sin pintar">Sin pintar</option>
+                  <option value="Pintado a mano">Pintado a mano</option>
+                  <option value="Barnizado">Barnizado</option>
+                </select>
+              </div>
+              <div class="col-12 col-sm-3 d-grid">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary fw-semibold"
+                  [disabled]="isSavingVariant()"
+                  (click)="saveVariant()"
+                >
+                  @if (isSavingVariant()) {
+                    <span class="spinner-border spinner-border-sm me-1"></span>Guardando...
+                  } @else {
+                    <i class="bi bi-plus-lg me-1"></i>Agregar
+                  }
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Listado de variantes existentes -->
+          <h6 class="fw-bold mb-2 small text-uppercase text-secondary">Variantes Registradas</h6>
+          <div class="table-responsive border rounded-3 bg-white">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="ps-3">Color</th>
+                  <th>Tamaño</th>
+                  <th>Acabado</th>
+                  <th>SKU</th>
+                  <th class="text-center">Estado</th>
+                  <th class="pe-3 text-end">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (variant of productVariants(); track variant.prdv_uuid) {
+                  <tr>
+                    <td class="ps-3 fw-semibold">
+                      <span class="badge bg-primary-subtle text-primary me-1">{{ variant.prdv_color || 'Sin color' }}</span>
+                    </td>
+                    <td>{{ variant.prdv_size || 'Estándar' }}</td>
+                    <td><small class="text-muted">{{ variant.prdv_finish || 'Sin acabado' }}</small></td>
+                    <td><code>{{ variant.prdv_sku || 'Auto' }}</code></td>
+                    <td class="text-center">
+                      <span class="badge bg-success-subtle text-success">Activa</span>
+                    </td>
+                    <td class="pe-3 text-end">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        title="Eliminar variante"
+                        (click)="deleteVariant(variant.prdv_uuid)"
+                      >
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="text-center py-4 text-muted small">
+                      @if (isLoadingVariants()) {
+                        <div class="spinner-border spinner-border-sm text-primary me-1"></div>
+                        Cargando variantes...
+                      } @else {
+                        No hay variantes cargadas para este producto. Agregá colores o tamaños arriba.
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary px-4" (click)="closeVariantsModal()">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================== -->
+<!-- MODAL: ESCANDALLO DE COSTOS Y RUTA DE OPERACIONES             -->
+<!-- ============================================================== -->
+@if (isCostingModalOpen()) {
+  <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-light">
+          <div>
+            <h5 class="modal-title fw-bold text-dark mb-0">
+              <i class="bi bi-calculator-fill text-info me-2"></i>Escandallo y Operaciones: {{ selectedProductForCosting()?.prd_name }}
+            </h5>
+            <small class="text-muted">Cálculo dinámico de costo industrial: Materiales (BOM) + Horas máquina/mano de obra + Overhead</small>
+          </div>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeCostingModal()"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <div class="row g-4">
+            <!-- Columna Izquierda: Ruta de Operaciones de Fabricación -->
+            <div class="col-12 col-lg-7">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0 text-dark small text-uppercase">
+                  <i class="bi bi-gear-wide-connected text-primary me-1"></i>Ruta de Operaciones de Fabricación
+                </h6>
+              </div>
+              <p class="text-muted small mb-3">Definí cada paso de fabricación con su duración en horas o costo de mano de obra/máquina.</p>
+
+              <!-- Formulario de nuevo paso -->
+              <div class="bg-light p-3 rounded-3 border mb-3">
+                <div class="row g-2">
+                  <div class="col-12 col-sm-6">
+                    <label class="form-label small fw-semibold mb-1">Nombre de la Operación</label>
+                    <input
+                      type="text"
+                      class="form-control form-control-sm"
+                      placeholder="Ej: Impresión 3D, Desanclaje, Pegado"
+                      [ngModel]="opFormName()"
+                      (ngModelChange)="opFormName.set($event)"
+                    />
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small fw-semibold mb-1">Recurso</label>
+                    <select
+                      class="form-select form-select-sm"
+                      [ngModel]="opFormCategory()"
+                      (ngModelChange)="opFormCategory.set($event)"
+                    >
+                      <option value="MACHINE">Máquina</option>
+                      <option value="MANUAL_LABOR">Mano de Obra</option>
+                      <option value="EXTERNAL_SERVICE">Tercerizado</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small fw-semibold mb-1">Duración (hs)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      class="form-control form-control-sm"
+                      [ngModel]="opFormDuration()"
+                      (ngModelChange)="opFormDuration.set($event)"
+                    />
+                  </div>
+                  <div class="col-6 col-sm-4">
+                    <label class="form-label small fw-semibold mb-1">Costo Horario ($/h)</label>
+                    <input
+                      type="number"
+                      class="form-control form-control-sm"
+                      placeholder="Ej: 330 (Luz + Amort)"
+                      [ngModel]="opFormHourlyCost()"
+                      (ngModelChange)="opFormHourlyCost.set($event)"
+                    />
+                  </div>
+                  <div class="col-6 col-sm-4">
+                    <label class="form-label small fw-semibold mb-1">Costo Fijo / Pieza ($)</label>
+                    <input
+                      type="number"
+                      class="form-control form-control-sm"
+                      placeholder="Ej: 3000 (Anclaje)"
+                      [ngModel]="opFormFixedCost()"
+                      (ngModelChange)="opFormFixedCost.set($event)"
+                    />
+                  </div>
+                  <div class="col-12 col-sm-4 d-grid align-self-end">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" (click)="addOperation()">
+                      <i class="bi bi-plus-circle me-1"></i>Agregar Paso
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Listado de pasos -->
+              <div class="table-responsive border rounded-3 bg-white">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th class="ps-2">#</th>
+                      <th>Operación</th>
+                      <th>Tipo</th>
+                      <th class="text-end">Tiempo</th>
+                      <th class="text-end">Subtotal</th>
+                      <th class="pe-2 text-end"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (op of productOperations(); track op.prdo_uuid) {
+                      <tr>
+                        <td class="ps-2 fw-bold text-muted">{{ op.prdo_stepnumber }}</td>
+                        <td class="fw-semibold">{{ op.prdo_name }}</td>
+                        <td><small class="text-secondary">{{ op.prdo_resourcecategory }}</small></td>
+                        <td class="text-end">{{ op.prdo_durationhours }} hs</td>
+                        <td class="text-end fw-bold">${{ op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost) }}</td>
+                        <td class="pe-2 text-end">
+                          <button
+                            type="button"
+                            class="btn btn-sm text-danger p-0"
+                            title="Eliminar paso"
+                            (click)="deleteOperation(op.prdo_uuid)"
+                          >
+                            <i class="bi bi-x-circle"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="6" class="text-center py-3 text-muted small">
+                          Sin operaciones cargadas. Agregá los pasos de fabricación arriba.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Columna Derecha: Tarjeta de Escandallo y Resumen Económico -->
+            <div class="col-12 col-lg-5">
+              <div class="border rounded-3 p-3 bg-light h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold mb-0 text-dark small text-uppercase">
+                      <i class="bi bi-pie-chart-fill text-success me-1"></i>Resumen de Costos
+                    </h6>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-success fw-semibold"
+                      [disabled]="isCalculatingCosting()"
+                      (click)="recalculateCosting()"
+                    >
+                      @if (isCalculatingCosting()) {
+                        <span class="spinner-border spinner-border-sm me-1"></span>Calculando...
+                      } @else {
+                        <i class="bi bi-arrow-repeat me-1"></i>Recalcular Escandallo
+                      }
+                    </button>
+                  </div>
+
+                  @if (costingData()) {
+                    <div class="bg-white p-3 rounded-3 border mb-3">
+                      <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Materia Prima (BOM):</span>
+                        <strong class="text-dark">${{ costingData()?.prdc_materialscost?.toFixed(2) }}</strong>
+                      </div>
+                      <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Operaciones y Horas:</span>
+                        <strong class="text-dark">${{ costingData()?.prdc_operationscost?.toFixed(2) }}</strong>
+                      </div>
+                      <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span class="text-muted small">Costos Indirectos (Overhead):</span>
+                        <strong class="text-dark">${{ costingData()?.prdc_overheadcost?.toFixed(2) }}</strong>
+                      </div>
+                      <div class="d-flex justify-content-between pt-3">
+                        <span class="fw-bold fs-6 text-dark">COSTO TOTAL UNITARIO:</span>
+                        <span class="fw-bold fs-5 text-primary">${{ costingData()?.prdc_totalcost?.toFixed(2) }}</span>
+                      </div>
+                    </div>
+
+                    <div class="alert alert-info py-2 small mb-0">
+                      <i class="bi bi-info-circle me-1"></i>
+                      Último cálculo registrado: <strong>{{ costingData()?.prdc_lastcalculatedat }}</strong>.
+                    </div>
+                  } @else {
+                    <div class="text-center py-5 text-muted">
+                      <i class="bi bi-calculator fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                      Hacé clic en <strong>"Recalcular Escandallo"</strong> para computar el costo exacto con los insumos del BOM y las operaciones.
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary px-4" (click)="closeCostingModal()">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============================================================== -->
+<!-- MODAL: PARÁMETROS GLOBALES DE COSTO (EMPRESA)                   -->
+<!-- ============================================================== -->
+@if (isCostParamsModalOpen()) {
+  <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-light">
+          <div>
+            <h5 class="modal-title fw-bold text-dark mb-0">
+              <i class="bi bi-sliders text-primary me-2"></i>Parámetros Económicos de la Empresa
+            </h5>
+            <small class="text-muted">Tarifas base configurables para el motor de costeo (Luz, Dólar, Filamento, Mano de Obra)</small>
+          </div>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeCostParamsModal()"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <!-- Formulario rápido de parámetro -->
+          <div class="border rounded-3 p-3 bg-light mb-4">
+            <h6 class="fw-bold mb-3 small text-uppercase text-secondary">
+              <i class="bi bi-plus-circle me-1"></i>Guardar o Ajustar Parámetro
+            </h6>
+            <div class="row g-2">
+              <div class="col-12 col-sm-3">
+                <label class="form-label small fw-semibold mb-1">Clave (Key)</label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm text-uppercase"
+                  placeholder="KWH_RATE, USD_RATE"
+                  [ngModel]="paramFormKey()"
+                  (ngModelChange)="paramFormKey.set($event)"
+                />
+              </div>
+              <div class="col-12 col-sm-3">
+                <label class="form-label small fw-semibold mb-1">Etiqueta</label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="Tarifa $/kWh, Dólar"
+                  [ngModel]="paramFormLabel()"
+                  (ngModelChange)="paramFormLabel.set($event)"
+                />
+              </div>
+              <div class="col-6 col-sm-2">
+                <label class="form-label small fw-semibold mb-1">Categoría</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="paramFormCategory()"
+                  (ngModelChange)="paramFormCategory.set($event)"
+                >
+                  <option value="ENERGY">Energía</option>
+                  <option value="RAW_MATERIAL">Material</option>
+                  <option value="LABOR">Mano Obra</option>
+                  <option value="PACKAGING">Packaging</option>
+                  <option value="OVERHEAD">Overhead</option>
+                </select>
+              </div>
+              <div class="col-6 col-sm-2">
+                <label class="form-label small fw-semibold mb-1">Valor</label>
+                <input
+                  type="number"
+                  class="form-control form-control-sm"
+                  [ngModel]="paramFormValue()"
+                  (ngModelChange)="paramFormValue.set($event)"
+                />
+              </div>
+              <div class="col-12 col-sm-2 d-grid align-self-end">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary fw-semibold"
+                  [disabled]="isSavingCostParam()"
+                  (click)="saveCostParameter()"
+                >
+                  @if (isSavingCostParam()) {
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                  } @else {
+                    <i class="bi bi-save me-1"></i>Guardar
+                  }
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Listado de Parámetros -->
+          <h6 class="fw-bold mb-2 small text-uppercase text-secondary">Parámetros Activos de la Empresa</h6>
+          <div class="table-responsive border rounded-3 bg-white">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="ps-3">Clave</th>
+                  <th>Etiqueta</th>
+                  <th>Categoría</th>
+                  <th class="text-end">Valor</th>
+                  <th>Unidad</th>
+                  <th class="pe-3 text-end"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (param of costParameters(); track param.cmpc_uuid) {
+                  <tr>
+                    <td class="ps-3"><code>{{ param.cmpc_key }}</code></td>
+                    <td class="fw-semibold">{{ param.cmpc_label }}</td>
+                    <td><span class="badge bg-secondary-subtle text-secondary">{{ param.cmpc_category }}</span></td>
+                    <td class="text-end fw-bold">${{ param.cmpc_value }}</td>
+                    <td><small class="text-muted">{{ param.cmpc_unit || '-' }}</small></td>
+                    <td class="pe-3 text-end">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        title="Eliminar parámetro"
+                        (click)="deleteCostParameter(param.cmpc_uuid)"
+                      >
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="text-center py-4 text-muted small">
+                      @if (isLoadingCostParams()) {
+                        <div class="spinner-border spinner-border-sm text-primary me-1"></div>
+                        Cargando parámetros...
+                      } @else {
+                        No hay parámetros configurados aún. Podés cargar <code>KWH_RATE</code>, <code>FILAMENT_KG_BASE</code>, etc.
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary px-4" (click)="closeCostParamsModal()">
+            Cerrar
           </button>
         </div>
       </div>
