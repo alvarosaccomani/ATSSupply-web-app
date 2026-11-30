@@ -105,66 +105,148 @@
       } @else {
         <div class="d-flex flex-column gap-2">
           @for (product of products(); track product.id) {
-            <div
-              class="d-flex justify-content-between align-items-center p-2 px-3 border rounded-3 bg-light"
-              [class.border-danger]="(draftQuantities()[product.id] || 0) > product.stock"
-            >
-              <div>
-                <div class="fw-bold small">{{ product.name }}</div>
-                <div class="text-muted" style="font-size: 0.76rem;">
-                  {{ formatMoney(product.prices[activePriceTier()]) }} c/u •
-                  <span
-                    [class.text-danger]="(draftQuantities()[product.id] || 0) > product.stock"
-                    [class.text-primary]="(draftQuantities()[product.id] || 0) <= product.stock"
-                    class="fw-semibold"
-                  >
-                    Disp: {{ product.stock }} u.
-                  </span>
+            @if (isVariantMode() && product.variants && product.variants.length > 0) {
+              <div class="border rounded-3 bg-light overflow-hidden shadow-sm mb-1">
+                <div class="p-2 px-3 bg-white border-bottom d-flex justify-content-between align-items-center">
+                  <div>
+                    <span class="fw-bold small text-dark">{{ product.name }}</span>
+                    <span class="badge bg-primary-subtle text-primary ms-2" style="font-size: 0.7rem;">
+                      {{ product.variants.length }} presentaciones
+                    </span>
+                  </div>
+                  <div class="text-muted" style="font-size: 0.76rem;">
+                    Stock Total: <span class="fw-bold text-dark">{{ product.stock }} u.</span>
+                  </div>
+                </div>
+
+                <div class="d-flex flex-column">
+                  @for (variant of product.variants; track variant.id) {
+                    <div
+                      class="d-flex justify-content-between align-items-center p-2 px-3 border-bottom bg-light-subtle"
+                      [class.bg-danger-subtle]="(draftQuantities()[product.id + '__' + variant.id] || 0) > product.stock"
+                    >
+                      <div>
+                        <div class="fw-semibold small">
+                          {{ variant.size || 'Estándar' }}
+                          @if (variant.color) {
+                            <span class="badge bg-secondary-subtle text-secondary ms-1">{{ variant.color }}</span>
+                          }
+                          @if (variant.sku) {
+                            <small class="text-muted ms-1 font-monospace" style="font-size: 0.7rem;">({{ variant.sku }})</small>
+                          }
+                        </div>
+                        <div class="text-muted" style="font-size: 0.75rem;">
+                          {{ formatMoney(variant.prices[activePriceTier()] || product.prices[activePriceTier()] || 0) }} c/u
+                        </div>
+                      </div>
+
+                      <!-- Stepper de cantidad por variante -->
+                      <div class="d-flex align-items-center gap-1">
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary btn-sm qty-btn"
+                          (click)="updateQuantity(product.id + '__' + variant.id, -10)"
+                          [disabled]="(draftQuantities()[product.id + '__' + variant.id] || 0) === 0"
+                        >
+                          -10
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary btn-sm qty-btn"
+                          (click)="updateQuantity(product.id + '__' + variant.id, -1)"
+                          [disabled]="(draftQuantities()[product.id + '__' + variant.id] || 0) === 0"
+                        >
+                          -1
+                        </button>
+                        <input
+                          type="number"
+                          class="form-control form-control-sm text-center fw-bold qty-input"
+                          min="0"
+                          [max]="product.stock"
+                          [ngModel]="draftQuantities()[product.id + '__' + variant.id] || 0"
+                          (ngModelChange)="setQuantity(product.id + '__' + variant.id, $event)"
+                        />
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary btn-sm qty-btn"
+                          (click)="updateQuantity(product.id + '__' + variant.id, 1)"
+                        >
+                          +1
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary btn-sm qty-btn"
+                          (click)="updateQuantity(product.id + '__' + variant.id, 10)"
+                        >
+                          +10
+                        </button>
+                      </div>
+                    </div>
+                  }
                 </div>
               </div>
+            } @else {
+              <div
+                class="d-flex justify-content-between align-items-center p-2 px-3 border rounded-3 bg-light"
+                [class.border-danger]="(draftQuantities()[product.id] || 0) > product.stock"
+              >
+                <div>
+                  <div class="fw-bold small">{{ product.name }}</div>
+                  <div class="text-muted" style="font-size: 0.76rem;">
+                    {{ formatMoney(product.prices[activePriceTier()]) }} c/u •
+                    <span
+                      [class.text-danger]="(draftQuantities()[product.id] || 0) > product.stock"
+                      [class.text-primary]="(draftQuantities()[product.id] || 0) <= product.stock"
+                      class="fw-semibold"
+                    >
+                      Disp: {{ product.stock }} u.
+                    </span>
+                  </div>
+                </div>
 
-              <!-- Stepper de cantidad -->
-              <div class="d-flex align-items-center gap-1">
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary btn-sm qty-btn"
-                  (click)="updateQuantity(product.id, -10)"
-                  [disabled]="(draftQuantities()[product.id] || 0) === 0"
-                >
-                  -10
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary btn-sm qty-btn"
-                  (click)="updateQuantity(product.id, -1)"
-                  [disabled]="(draftQuantities()[product.id] || 0) === 0"
-                >
-                  -1
-                </button>
-                <input
-                  type="number"
-                  class="form-control form-control-sm text-center fw-bold qty-input"
-                  min="0"
-                  [max]="product.stock"
-                  [ngModel]="draftQuantities()[product.id] || 0"
-                  (ngModelChange)="setQuantity(product.id, $event)"
-                />
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary btn-sm qty-btn"
-                  (click)="updateQuantity(product.id, 1)"
-                >
-                  +1
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary btn-sm qty-btn"
-                  (click)="updateQuantity(product.id, 10)"
-                >
-                  +10
-                </button>
+                <!-- Stepper de cantidad -->
+                <div class="d-flex align-items-center gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm qty-btn"
+                    (click)="updateQuantity(product.id, -10)"
+                    [disabled]="(draftQuantities()[product.id] || 0) === 0"
+                  >
+                    -10
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm qty-btn"
+                    (click)="updateQuantity(product.id, -1)"
+                    [disabled]="(draftQuantities()[product.id] || 0) === 0"
+                  >
+                    -1
+                  </button>
+                  <input
+                    type="number"
+                    class="form-control form-control-sm text-center fw-bold qty-input"
+                    min="0"
+                    [max]="product.stock"
+                    [ngModel]="draftQuantities()[product.id] || 0"
+                    (ngModelChange)="setQuantity(product.id, $event)"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm qty-btn"
+                    (click)="updateQuantity(product.id, 1)"
+                  >
+                    +1
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm qty-btn"
+                    (click)="updateQuantity(product.id, 10)"
+                  >
+                    +10
+                  </button>
+                </div>
               </div>
-            </div>
+            }
           }
         </div>
       }
@@ -241,7 +323,7 @@
         <div class="mb-3">
           <label class="fw-semibold small text-muted mb-1">Ítems Seleccionados</label>
           <ul class="list-group list-group-flush border rounded-3 small">
-            @for (item of cartItems(); track item.productId) {
+            @for (item of cartItems(); track (item.productId + (item.variantId ? '__' + item.variantId : ''))) {
               <li class="list-group-item d-flex justify-content-between align-items-center py-2">
                 <span>
                   <strong>{{ item.quantity }}x</strong> {{ item.productName }}
@@ -260,7 +342,7 @@
       <div class="p-3 bg-light rounded-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="text-muted small">Cantidad total:</span>
-          <span class="fw-bold">{{ totalBags() }} bolsas</span>
+          <span class="fw-bold">{{ totalBags() }} u.</span>
         </div>
         <div class="d-flex justify-content-between align-items-center">
           <span class="fw-bold">TOTAL A COBRAR:</span>
