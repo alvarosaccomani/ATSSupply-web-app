@@ -187,14 +187,16 @@
             </td>
             <td class="pe-3 text-end">
               <div class="btn-group btn-group-sm">
-                <button
-                  type="button"
-                  class="btn btn-outline-primary"
-                  title="Gestionar Variantes (Colores/Tamaños)"
-                  (click)="openVariantsModal(product)"
-                >
-                  <i class="bi bi-boxes"></i>
-                </button>
+                @if (enableProductVariants()) {
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary"
+                    title="Gestionar Variantes (Colores/Tamaños)"
+                    (click)="openVariantsModal(product)"
+                  >
+                    <i class="bi bi-boxes"></i>
+                  </button>
+                }
                 @if (product.prd_type === 'FINISHED') {
                   <button
                     type="button"

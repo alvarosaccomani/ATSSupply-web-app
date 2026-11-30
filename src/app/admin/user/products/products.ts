@@ -1,7 +1,8 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CompanyContextService } from '@services/company-context';
+import { CompanySettingsService } from '@services/company-settings';
 import { ProductService } from '@services/products';
 import { PriceTierService } from '@services/price-tiers';
 import { ProductBomService } from '@services/product-bom';
@@ -39,6 +40,7 @@ export interface RecipeFormItem {
 })
 export class Products implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
+  private readonly _companySettingsService = inject(CompanySettingsService);
   private readonly _productService = inject(ProductService);
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _productBomService = inject(ProductBomService);
@@ -47,6 +49,9 @@ export class Products implements OnInit {
   private readonly _productOperationsService = inject(ProductOperationsService);
   private readonly _productCostingService = inject(ProductCostingService);
   private readonly _machineService = inject(MachineService);
+
+  // Configuración de la empresa
+  readonly enableProductVariants = signal<boolean>(false);
 
   // Estados de carga y feedback
   readonly isLoading = signal<boolean>(false);
@@ -175,6 +180,15 @@ export class Products implements OnInit {
       ).length
   );
 
+  constructor() {
+    effect(() => {
+      const comp = this._companyContext.activeCompany();
+      if (comp?.cmp_uuid) {
+        this.loadData();
+      }
+    });
+  }
+
   public ngOnInit(): void {
     this.loadData();
   }
@@ -186,6 +200,16 @@ export class Products implements OnInit {
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
     this.isLoading.set(true);
     this.errorMessage.set(null);
+
+    // Cargar configuración de variantes de la empresa
+    this._companySettingsService.getCompanySettings(cmpUuid).subscribe({
+      next: (res) => {
+        const settings = Array.isArray(res) ? res : res?.data || [];
+        const variantSetting = settings.find((s: any) => s.cmps_key === 'ENABLE_PRODUCT_VARIANTS');
+        this.enableProductVariants.set(variantSetting?.cmps_value === 'true');
+      },
+      error: (err) => console.warn('Aviso: no se pudo cargar la configuración de empresa', err)
+    });
 
     // Cargar listas de precios activas
     this._priceTierService.getPriceTiers(cmpUuid).subscribe({
