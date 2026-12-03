@@ -6,7 +6,14 @@ import { catchError } from 'rxjs/operators';
 import { CompanyContextService } from '@services/company-context';
 import { AuthService } from '@services/auth';
 import { ProductService } from '@services/products';
-import { OrderFilters, OrderService } from '@services/orders';
+import {
+  OrderFilters,
+  OrderService,
+  extractScheduledDateYmd,
+  formatOrderNumber,
+  formatYmdToDisplay,
+  getLocalDateYmd
+} from '@services/orders';
 import { ProductionOrderService } from '@services/production-orders';
 import { MachineService } from '@services/machines';
 import { MenusService } from '@services/menus';
@@ -32,6 +39,10 @@ export type OrderStatus = 'PENDIENTE DE ENTREGA' | 'ENTREGADO DEBE' | 'PAGADO' |
 
 export interface DashboardOrderItem {
   id: string;
+  orderNumber: string;
+  scheduledDate: string;
+  scheduledDateDisplay: string;
+  isFutureScheduled: boolean;
   customerName: string;
   customerTier: 'A' | 'B' | 'C';
   address: string;
@@ -457,8 +468,14 @@ export class DashboardComponent {
                 (d: any) => `${d.ordd_quantity}x ${d.product?.prd_name || 'Bolsa'}`
               );
 
+              const scheduledYmd = extractScheduledDateYmd(ord);
+
               return {
                 id: ord.ord_uuid,
+                orderNumber: formatOrderNumber(ord),
+                scheduledDate: scheduledYmd,
+                scheduledDateDisplay: formatYmdToDisplay(scheduledYmd),
+                isFutureScheduled: scheduledYmd > getLocalDateYmd(),
                 customerName: (ord as any).customer?.cus_name || 'Cliente sin nombre',
                 customerTier: 'C',
                 address: (ord as any).customer?.cus_address || 'Sin dirección',
