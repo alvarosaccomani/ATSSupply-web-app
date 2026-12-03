@@ -111,15 +111,14 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       this._renderHeatmap();
     }
 
-    if (changes['center'] && !changes['center'].firstChange) {
-      this.map.flyTo({ center: this.center, zoom: this.zoom });
-    }
-
-    if (
+    const shouldAutoFit =
       this.autoFit &&
-      (changes['markers'] || changes['routeCoordinates'] || changes['heatPoints'] || changes['enableHeatmap'])
-    ) {
+      Boolean(changes['markers'] || changes['routeCoordinates'] || changes['heatPoints'] || changes['enableHeatmap']);
+
+    if (shouldAutoFit) {
       this._fitBounds();
+    } else if (changes['center'] && !changes['center'].firstChange) {
+      this.map.flyTo({ center: this.center, zoom: this.zoom });
     }
   }
 
