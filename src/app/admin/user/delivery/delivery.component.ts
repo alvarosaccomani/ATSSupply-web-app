@@ -23,6 +23,7 @@ export interface DeliveryOrderItem {
   lng?: number | null;
   detailSummary: string;
   notes?: string;
+  customerNotes?: string | null;
   total: number;
   status: DeliveryStatus;
   hasCredit: boolean;
