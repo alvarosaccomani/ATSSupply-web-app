@@ -18,7 +18,6 @@ self.addEventListener('install', (event) => {
           : [];
         return cache.addAll(urlsToCache);
       })
-      .then(() => self.skipWaiting())
       .catch((err) => {
         console.error('[SW] Precache failed:', err);
       })

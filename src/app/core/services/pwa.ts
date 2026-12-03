@@ -13,6 +13,7 @@ export class PwaService {
 
   private _registration: ServiceWorkerRegistration | null = null;
   private _waitingWorker: ServiceWorker | null = null;
+  private _userRequestedUpdate = false;
 
   constructor() {
     this._initPwa();
@@ -63,10 +64,10 @@ export class PwaService {
         }
       });
 
-      // Reload on controller change once updated
+      // Reload only when the user explicitly confirmed an update via activateUpdate()
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
+        if (this._userRequestedUpdate && !refreshing) {
           refreshing = true;
           window.location.reload();
         }
@@ -97,6 +98,7 @@ export class PwaService {
    */
   public activateUpdate(): void {
     if (this._waitingWorker) {
+      this._userRequestedUpdate = true;
       this._waitingWorker.postMessage({ action: 'SKIP_WAITING' });
     }
   }
