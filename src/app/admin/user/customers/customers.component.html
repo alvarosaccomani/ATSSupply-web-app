@@ -7,7 +7,7 @@
     <input
       type="text"
       class="form-control border-start-0 ps-0"
-      placeholder="Buscar por nombre, dirección o teléfono..."
+      placeholder="Buscar por nombre, calle, altura, contacto o teléfono..."
       [ngModel]="searchQuery()"
       (ngModelChange)="searchQuery.set($event)"
     />
@@ -175,8 +175,10 @@
   [isOpen]="showQuickCustomerModal()"
   [customer]="selectedCustomerForModal()"
   [priceTiers]="priceTiers()"
+  [existingCustomers]="customers()"
   (closed)="onCustomerModalClosed()"
   (saved)="onCustomerModalSaved($event)"
+  (existingSelected)="onExistingCustomerSelected($event)"
 ></app-customer-form-modal>
 
 <!-- Modal Cuenta Corriente / Extracto y Cobranzas -->

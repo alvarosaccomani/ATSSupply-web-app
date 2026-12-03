@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute } from '@angular/router';
-import { CustomerService } from '@services/customers';
+import { CustomerService, matchesCustomerSearch } from '@services/customers';
 import { PriceTierService } from '@services/price-tiers';
 import { CompanyContextService } from '@services/company-context';
 import { CustomerMovementsService } from '@services/customer-movements';
@@ -19,6 +19,7 @@ export interface CustomerViewItem {
   tier: CustomerTierCode;
   address: string;
   phone: string;
+  contactName?: string | null;
   hasCredit: boolean;
   currentBalance: number;
   lat?: number | null;
@@ -69,16 +70,11 @@ export class CustomersComponent implements OnInit {
   readonly paymentNotes = signal<string>('');
   readonly isSubmittingPayment = signal<boolean>(false);
 
-  // Computed Signals
+  // Computed Signals (búsqueda multi-campo y multi-token sin acentos)
   readonly filteredCustomers = computed<CustomerViewItem[]>(() => {
-    const q = this.searchQuery().trim().toLowerCase();
-    if (!q) return this.customers();
-    return this.customers().filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.address.toLowerCase().includes(q) ||
-        c.phone.includes(q)
-    );
+    const q = this.searchQuery();
+    if (!q.trim()) return this.customers();
+    return this.customers().filter((c) => matchesCustomerSearch(c, q));
   });
 
   readonly tierStats = computed(() => {
@@ -157,6 +153,7 @@ export class CustomersComponent implements OnInit {
               tier: tierCode,
               address: c.cus_address || '',
               phone: c.cus_phone || '',
+              contactName: c.cus_contactname || null,
               hasCredit: Boolean(c.cus_hascredit),
               currentBalance: Number(c.cus_currentbalance) || 0,
               lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
@@ -227,6 +224,17 @@ export class CustomersComponent implements OnInit {
     this.selectedCustomerForModal.set(null);
     this.successMessage.set(`Cliente "${customer.cus_name}" guardado correctamente.`);
     this.loadCustomers();
+  }
+
+  public onExistingCustomerSelected(customer: CustomerModalData): void {
+    this.showQuickCustomerModal.set(false);
+    this.selectedCustomerForModal.set(null);
+    const focusTerm = customer.address || customer.cus_address || customer.name || customer.cus_name || '';
+    if (focusTerm) {
+      this.searchQuery.set(focusTerm);
+    }
+    const label = customer.name || customer.cus_name || 'seleccionado';
+    this.successMessage.set(`Cliente existente "${label}" ubicado en la agenda (sin duplicar).`);
   }
 
   public openStatementModal(customer: CustomerViewItem): void {
