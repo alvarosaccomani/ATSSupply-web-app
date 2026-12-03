@@ -12,7 +12,29 @@
       </p>
     </div>
 
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <!-- Switch Vista Lista / Calendario -->
+      <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Modo de visualización">
+        <button
+          type="button"
+          class="btn"
+          [ngClass]="activeViewMode() === 'LIST' ? 'btn-dark' : 'btn-outline-secondary'"
+          (click)="activeViewMode.set('LIST')"
+          title="Ver listado tabular de pedidos"
+        >
+          <i class="bi bi-list-ul me-1"></i>Lista
+        </button>
+        <button
+          type="button"
+          class="btn"
+          [ngClass]="activeViewMode() === 'CALENDAR' ? 'btn-primary' : 'btn-outline-secondary'"
+          (click)="activeViewMode.set('CALENDAR')"
+          title="Ver calendario de entregas programadas"
+        >
+          <i class="bi bi-calendar3 me-1"></i>Calendario
+        </button>
+      </div>
+
       <button
         type="button"
         class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
@@ -104,7 +126,7 @@
           <input
             type="text"
             class="form-control border-start-0"
-            placeholder="Buscar por cliente, ID o notas..."
+            placeholder="Buscar por N° pedido, cliente, dirección..."
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
           />
@@ -112,7 +134,7 @@
       </div>
 
       <!-- Filtro por Estado -->
-      <div class="col-6 col-md-3">
+      <div class="col-6 col-md-2">
         <select
           class="form-select form-select-sm"
           [ngModel]="selectedStatus()"
@@ -141,8 +163,21 @@
         </select>
       </div>
 
-      <!-- Filtro Fecha Desde -->
-      <div class="col-6 col-md-2">
+      <!-- Tipo de Fecha -->
+      <div class="col-12 col-md-2">
+        <select
+          class="form-select form-select-sm"
+          title="Criterio de fecha"
+          [ngModel]="dateFilterField()"
+          (ngModelChange)="dateFilterField.set($event); onFilterChange()"
+        >
+          <option value="scheduled">Por Entrega Prog.</option>
+          <option value="order">Por Fecha Toma</option>
+        </select>
+      </div>
+
+      <!-- Rango de Fechas y Reset -->
+      <div class="col-12 col-md-3 d-flex gap-1">
         <input
           type="date"
           class="form-control form-control-sm"
@@ -150,10 +185,6 @@
           [ngModel]="startDate()"
           (ngModelChange)="startDate.set($event); onFilterChange()"
         />
-      </div>
-
-      <!-- Filtro Fecha Hasta y Reset -->
-      <div class="col-6 col-md-2 d-flex gap-1">
         <input
           type="date"
           class="form-control form-control-sm"
@@ -173,6 +204,13 @@
     </div>
   </div>
 
+  <!-- VISTA CALENDARIO DE ENTREGAS PROGRAMADAS -->
+  @if (activeViewMode() === 'CALENDAR') {
+    <app-orders-calendar
+      [orders]="filteredOrders()"
+      (orderSelect)="openDetailModal($event)"
+    ></app-orders-calendar>
+  } @else {
   <!-- TABLA DE PEDIDOS -->
   <div class="card border-0 shadow-sm overflow-hidden">
     <div class="table-responsive">
@@ -180,7 +218,7 @@
         <thead class="table-light text-uppercase text-secondary" style="font-size: 0.72rem; letter-spacing: 0.05em;">
           <tr>
             <th class="ps-3 py-3">N° Pedido</th>
-            <th>Fecha y Hora</th>
+            <th>Entrega Prog. / Toma</th>
             <th>Cliente y Destino</th>
             <th class="text-center">Bultos</th>
             <th class="text-end">Total</th>
@@ -207,16 +245,31 @@
           } @else {
             @for (ord of filteredOrders(); track ord.ord_uuid) {
               <tr>
-                <!-- ID de Pedido -->
+                <!-- N° de Pedido -->
                 <td class="ps-3">
                   <span class="font-monospace fw-bold text-dark small">
-                    #{{ ord.ord_uuid.substring(0, 8).toUpperCase() }}
+                    {{ formatOrderNum(ord) }}
                   </span>
                 </td>
 
-                <!-- Fecha y Hora -->
+                <!-- Fecha Programada y Toma -->
                 <td>
-                  <div class="small fw-semibold text-dark">{{ formatOrderDate(ord.ord_orderdate || ord.ord_createdat) }}</div>
+                  <div class="small fw-semibold text-dark d-flex align-items-center gap-1 flex-wrap">
+                    <i class="bi bi-calendar-event text-primary"></i>
+                    <span>{{ formatScheduledDate(ord) }}</span>
+                    @if (isScheduledFuture(ord)) {
+                      <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.64rem;">
+                        Programado
+                      </span>
+                    } @else if (isScheduledOverdue(ord)) {
+                      <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.64rem;">
+                        Atrasado
+                      </span>
+                    }
+                  </div>
+                  <small class="text-muted d-block" style="font-size: 0.7rem;">
+                    Tomado: {{ formatOrderDate(ord.ord_orderdate || ord.ord_createdat) }}
+                  </small>
                 </td>
 
                 <!-- Cliente y Dirección -->
@@ -293,6 +346,7 @@
       </table>
     </div>
   </div>
+  }
 </div>
 
 <!-- MODAL: DETALLE COMPLETO DEL PEDIDO -->
@@ -305,9 +359,12 @@
           <div>
             <h5 class="modal-title fw-bold text-dark fs-6 d-flex align-items-center gap-2 mb-0">
               <i class="bi bi-receipt text-primary"></i>
-              Pedido #{{ order.ord_uuid.substring(0, 8).toUpperCase() }}
+              Pedido {{ formatOrderNum(order) }}
             </h5>
-            <small class="text-muted">Registrado el {{ formatOrderDate(order.ord_orderdate || order.ord_createdat) }}</small>
+            <small class="text-muted">
+              Entrega programada: <strong class="text-dark">{{ formatScheduledDate(order) }}</strong>
+              • Tomado el {{ formatOrderDate(order.ord_orderdate || order.ord_createdat) }}
+            </small>
           </div>
           <button
             type="button"
@@ -531,7 +588,7 @@
         </div>
 
         <div class="modal-body p-3 text-center">
-          <p class="mb-2">¿Estás seguro de cancelar el pedido <strong>#{{ ord.ord_uuid.substring(0, 8).toUpperCase() }}</strong>?</p>
+          <p class="mb-2">¿Estás seguro de cancelar el pedido <strong>{{ formatOrderNum(ord) }}</strong>?</p>
           <small class="text-muted d-block">
             Esta acción revertirá automáticamente los bultos al stock disponible y registrará el movimiento en el Kardex.
           </small>

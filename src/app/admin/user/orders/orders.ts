@@ -3,10 +3,18 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
-import { OrderService, OrderFilters } from '@services/orders';
+import {
+  OrderService,
+  OrderFilters,
+  extractScheduledDateYmd,
+  formatOrderNumber,
+  formatYmdToDisplay,
+  getLocalDateYmd
+} from '@services/orders';
 import { CustomerService } from '@services/customers';
 import { ProductService } from '@services/products';
 import { OrderHistoryService } from '@services/order-history';
+import { OrdersCalendar } from '@components/orders-calendar/orders-calendar';
 import { OrderInterface, OrderStatus } from '@interfaces/order';
 import { CustomerInterface } from '@interfaces/customer';
 import { ProductInterface } from '@interfaces/product';
@@ -15,7 +23,7 @@ import { OrderHistoryInterface } from '@interfaces/order-history';
 @Component({
   selector: 'app-orders',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, OrdersCalendar],
   templateUrl: './orders.html',
   styleUrl: './orders.scss'
 })
@@ -45,9 +53,13 @@ export class Orders implements OnInit {
   readonly orderHistory = signal<OrderHistoryInterface[]>([]);
   readonly isLoadingHistory = signal<boolean>(false);
 
+  // Modo de visualización: Lista o Calendario de entregas programadas
+  readonly activeViewMode = signal<'LIST' | 'CALENDAR'>('LIST');
+
   // Filtros reactivos
   readonly selectedStatus = signal<string>('');
   readonly selectedCustomerUuid = signal<string>('');
+  readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
   readonly startDate = signal<string>('');
   readonly endDate = signal<string>('');
   readonly searchQuery = signal<string>('');
@@ -67,6 +79,7 @@ export class Orders implements OnInit {
     const status = this.selectedStatus();
     const cusUuid = this.selectedCustomerUuid();
     const query = this.searchQuery().trim().toLowerCase();
+    const dateField = this.dateFilterField();
     const start = this.startDate();
     const end = this.endDate();
 
@@ -77,24 +90,35 @@ export class Orders implements OnInit {
       // Filtro por Cliente
       if (cusUuid && ord.cus_uuid !== cusUuid) return false;
 
-      // Filtro por Fecha
+      // Filtro por Fecha (Entrega Programada o Toma de Pedido)
       if (start || end) {
-        const oDate = new Date(ord.ord_orderdate || ord.ord_createdat || '').getTime();
-        if (start && oDate < new Date(start).getTime()) return false;
-        if (end) {
-          const endDateObj = new Date(end);
-          endDateObj.setHours(23, 59, 59, 999);
-          if (oDate > endDateObj.getTime()) return false;
+        if (dateField === 'scheduled') {
+          const schedYmd = extractScheduledDateYmd(ord);
+          if (start && schedYmd < start) return false;
+          if (end && schedYmd > end) return false;
+        } else {
+          const orderYmd = getLocalDateYmd(ord.ord_orderdate || ord.ord_createdat);
+          if (start && orderYmd < start) return false;
+          if (end && orderYmd > end) return false;
         }
       }
 
-      // Búsqueda por texto (Nombre de cliente, notas o UUID)
+      // Búsqueda por texto (N° de pedido, nombre de cliente, dirección, notas o UUID)
       if (query) {
         const customer = (ord as any).customer || this.customers().find((c) => c.cus_uuid === ord.cus_uuid);
         const cusName = (customer?.cus_name || '').toLowerCase();
+        const cusAddress = (customer?.cus_address || '').toLowerCase();
         const notes = (ord.ord_notes || '').toLowerCase();
         const uuid = (ord.ord_uuid || '').toLowerCase();
-        const matches = cusName.includes(query) || notes.includes(query) || uuid.includes(query);
+        const orderNum = formatOrderNumber(ord).toLowerCase();
+        const rawNum = ord.ord_number != null ? String(ord.ord_number) : '';
+        const matches =
+          cusName.includes(query) ||
+          cusAddress.includes(query) ||
+          notes.includes(query) ||
+          uuid.includes(query) ||
+          orderNum.includes(query) ||
+          rawNum.includes(query.replace(/^#/, ''));
         if (!matches) return false;
       }
 
@@ -164,8 +188,11 @@ export class Orders implements OnInit {
     const filters: OrderFilters = {};
     if (this.selectedStatus()) filters.status = this.selectedStatus();
     if (this.selectedCustomerUuid()) filters.cus_uuid = this.selectedCustomerUuid();
-    if (this.startDate()) filters.startDate = this.startDate();
-    if (this.endDate()) filters.endDate = this.endDate();
+    if (this.startDate() || this.endDate()) {
+      filters.dateField = this.dateFilterField();
+      if (this.startDate()) filters.startDate = this.startDate();
+      if (this.endDate()) filters.endDate = this.endDate();
+    }
 
     this._orderService.getOrders(cmpUuid, filters).subscribe({
       next: (res) => {
@@ -276,7 +303,7 @@ export class Orders implements OnInit {
           this.isActionLoading.set(false);
           this.closeCancelModal();
           this.closeDetailModal();
-          this.successMessage.set(`El pedido ${ord.ord_uuid.substring(0, 8)} fue cancelado y su stock reintegrado.`);
+          this.successMessage.set(`El pedido ${formatOrderNumber(ord)} fue cancelado y su stock reintegrado.`);
           this.loadData();
           setTimeout(() => this.successMessage.set(null), 5000);
         },
@@ -298,7 +325,7 @@ export class Orders implements OnInit {
       .subscribe({
         next: () => {
           this.isActionLoading.set(false);
-          this.successMessage.set(`¡Pedido ${order.ord_uuid.substring(0, 8)} marcado como PAGADO!`);
+          this.successMessage.set(`¡Pedido ${formatOrderNumber(order)} marcado como PAGADO!`);
           this.loadData();
           if (this.selectedOrder()?.ord_uuid === order.ord_uuid) {
             this.selectedOrder.update((curr) => curr ? { ...curr, ord_status: 'PAGADO' } : null);
@@ -311,6 +338,26 @@ export class Orders implements OnInit {
           this.errorMessage.set(err.error?.message || 'No se pudo actualizar el estado del pedido.');
         }
       });
+  }
+
+  public formatOrderNum(order?: OrderInterface | null): string {
+    return formatOrderNumber(order);
+  }
+
+  public formatScheduledDate(order?: OrderInterface | null): string {
+    if (!order) return '-';
+    return formatYmdToDisplay(extractScheduledDateYmd(order));
+  }
+
+  public isScheduledFuture(order: OrderInterface): boolean {
+    return extractScheduledDateYmd(order) > getLocalDateYmd();
+  }
+
+  public isScheduledOverdue(order: OrderInterface): boolean {
+    return (
+      order.ord_status === 'PENDIENTE_DE_ENTREGA' &&
+      extractScheduledDateYmd(order) < getLocalDateYmd()
+    );
   }
 
   public goToCustomerCheckingAccount(order: OrderInterface): void {
