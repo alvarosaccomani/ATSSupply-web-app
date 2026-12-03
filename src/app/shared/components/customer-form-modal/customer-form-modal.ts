@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CustomerService } from '@services/customers';
+import { CustomerService, normalizeSearchText } from '@services/customers';
 import { CompanyContextService } from '@services/company-context';
 import { GeocodingService } from '@services/geocoding';
 import { CustomerInterface } from '@interfaces/customer';
@@ -29,6 +29,8 @@ export interface CustomerModalData {
   cus_address?: string;
   phone?: string;
   cus_phone?: string;
+  contactName?: string | null;
+  cus_contactname?: string | null;
   tier?: CustomerFormTierCode;
   prct_uuid?: string;
   hasCredit?: boolean;
@@ -37,6 +39,15 @@ export interface CustomerModalData {
   cus_lat?: number | null;
   lng?: number | null;
   cus_lng?: number | null;
+}
+
+export interface DuplicateCustomerSuggestion {
+  id: string;
+  name: string;
+  address: string;
+  tier: string;
+  reason: 'DIRECCION' | 'NOMBRE' | 'AMBOS';
+  customer: CustomerModalData;
 }
 
 @Component({
@@ -54,15 +65,21 @@ export class CustomerFormModal implements OnChanges {
   @Input() isOpen = false;
   @Input() customer: CustomerModalData | null = null;
   @Input() priceTiers: PriceTierInterface[] = [];
+  @Input() existingCustomers: CustomerModalData[] = [];
 
   @Output() closed = new EventEmitter<void>();
   @Output() saved = new EventEmitter<CustomerInterface>();
+  @Output() existingSelected = new EventEmitter<CustomerModalData>();
+
+  // Señales internas sincronizadas desde @Input()
+  private readonly _existingCustomers = signal<CustomerModalData[]>([]);
+  private readonly _editingCustomerId = signal<string | null>(null);
 
   // Rol del usuario activo (solo el Dueño puede ver/habilitar cuenta corriente)
   readonly isOwner = this._companyContext.isOwner;
 
   // Estados del Formulario
-  readonly isEditing = computed<boolean>(() => Boolean(this.customer?.id || this.customer?.cus_uuid));
+  readonly isEditing = computed<boolean>(() => Boolean(this._editingCustomerId()));
   readonly isSaving = signal<boolean>(false);
   readonly isLocating = signal<boolean>(false);
   readonly isResolvingAddress = signal<boolean>(false);
@@ -76,6 +93,89 @@ export class CustomerFormModal implements OnChanges {
   readonly hasCredit = signal<boolean>(false);
   readonly lat = signal<number | null>(null);
   readonly lng = signal<number | null>(null);
+
+  // Detección reactiva de posibles clientes duplicados (solo en modo alta)
+  readonly possibleDuplicates = computed<DuplicateCustomerSuggestion[]>(() => {
+    if (this.isEditing()) return [];
+
+    const existing = this._existingCustomers();
+    if (!existing || existing.length === 0) return [];
+
+    const nameQuery = normalizeSearchText(this.name());
+    const addrQuery = normalizeSearchText(this.address());
+
+    const checkName = nameQuery.length >= 3;
+    const checkAddr = addrQuery.length >= 3;
+    if (!checkName && !checkAddr) return [];
+
+    const addrTokens = checkAddr
+      ? addrQuery.split(' ').filter((t) => t.length >= 3 || /^\d+$/.test(t))
+      : [];
+
+    const scored: { score: number; item: DuplicateCustomerSuggestion }[] = [];
+
+    for (const cus of existing) {
+      const id = cus.id || cus.cus_uuid || '';
+      const rawName = cus.name || cus.cus_name || '';
+      const rawAddress = cus.address || cus.cus_address || '';
+      if (!id) continue;
+
+      const cusName = normalizeSearchText(rawName);
+      const cusAddr = normalizeSearchText(rawAddress);
+
+      let addrScore = 0;
+      if (checkAddr && cusAddr) {
+        if (cusAddr === addrQuery) {
+          addrScore = 100;
+        } else if (cusAddr.includes(addrQuery) || (cusAddr.length >= 4 && addrQuery.includes(cusAddr))) {
+          addrScore = 75;
+        } else if (addrTokens.length > 0) {
+          const matchedTokens = addrTokens.filter((t) => cusAddr.includes(t));
+          const hasNumberMatch = matchedTokens.some((t) => /^\d+$/.test(t));
+          const hasWordMatch = matchedTokens.some((t) => !/^\d+$/.test(t) && t.length >= 4);
+          if (hasNumberMatch && hasWordMatch) {
+            addrScore = 70;
+          } else if (matchedTokens.length >= 2) {
+            addrScore = 55;
+          }
+        }
+      }
+
+      let nameScore = 0;
+      if (checkName && cusName) {
+        if (cusName === nameQuery) {
+          nameScore = 60;
+        } else if (cusName.includes(nameQuery) || (cusName.length >= 4 && nameQuery.includes(cusName))) {
+          nameScore = 40;
+        }
+      }
+
+      const totalScore = addrScore + nameScore;
+      if (totalScore >= 40) {
+        const reason: DuplicateCustomerSuggestion['reason'] =
+          addrScore > 0 && nameScore > 0
+            ? 'AMBOS'
+            : addrScore > 0
+              ? 'DIRECCION'
+              : 'NOMBRE';
+
+        scored.push({
+          score: totalScore,
+          item: {
+            id,
+            name: rawName,
+            address: rawAddress,
+            tier: cus.tier || 'C',
+            reason,
+            customer: cus
+          }
+        });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 3).map((s) => s.item);
+  });
 
   // Centro reactivo para el mapa de geolocalización
   readonly customerMapCenter = computed<[number, number]>(() => {
@@ -112,9 +212,22 @@ export class CustomerFormModal implements OnChanges {
   });
 
   public ngOnChanges(changes: SimpleChanges): void {
+    if (changes['existingCustomers']) {
+      this._existingCustomers.set(this.existingCustomers ?? []);
+    }
+    if (changes['customer']) {
+      this._editingCustomerId.set(this.customer?.id || this.customer?.cus_uuid || null);
+    }
     if (changes['isOpen'] && this.isOpen) {
+      this._editingCustomerId.set(this.customer?.id || this.customer?.cus_uuid || null);
       this._resetForm();
     }
+  }
+
+  public selectExistingCustomer(customer: CustomerModalData): void {
+    if (this.isSaving()) return;
+    this.existingSelected.emit(customer);
+    this.closed.emit();
   }
 
   private _resetForm(): void {
