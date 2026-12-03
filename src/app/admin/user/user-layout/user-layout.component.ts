@@ -8,6 +8,11 @@ import { CompanyContextService } from '@services/company-context';
 import { AuthService } from '@services/auth';
 import { MenusService } from '@services/menus';
 import { CompanyMenusService } from '@services/company-menus';
+import {
+  MAX_BOTTOM_NAV_ITEMS,
+  MIN_BOTTOM_NAV_ITEMS,
+  MobileNavPreferences,
+} from '@services/mobile-nav-preferences';
 import { OfflineStatusBadgeComponent } from '@components/offline-status-badge/offline-status-badge';
 import { UserRolCompanyInterface } from '@interfaces/user-rol-company';
 import { MenuItemTree, MenuInterface } from '@interfaces/menu';
@@ -38,12 +43,23 @@ export interface DynamicNavMenuItem {
   ],
   templateUrl: './user-layout.component.html',
   styleUrl: './user-layout.component.scss',
+  host: {
+    '(document:keydown.escape)': 'closeMobileDrawer()',
+  },
 })
 export class UserLayoutComponent {
   readonly companyContext = inject(CompanyContextService);
   readonly authService = inject(AuthService);
   readonly menusService = inject(MenusService);
   readonly companyMenusService = inject(CompanyMenusService);
+  readonly mobileNavPreferences = inject(MobileNavPreferences);
+
+  readonly maxBottomNavItems = MAX_BOTTOM_NAV_ITEMS;
+  readonly minBottomNavItems = MIN_BOTTOM_NAV_ITEMS;
+
+  // Mobile drawer & bottom-nav shortcut customization UI state
+  readonly isMobileDrawerOpen = signal<boolean>(false);
+  readonly isEditingShortcuts = signal<boolean>(false);
 
   // Sesión y Usuario autenticado
   readonly currentUser = this.authService.currentUser;
@@ -205,11 +221,33 @@ export class UserLayoutComponent {
     return permittedList;
   });
 
-  // Ítems para la barra inferior en móviles (top 5 más importantes)
-  readonly bottomNavItems = computed<DynamicNavMenuItem[]>(() => {
-    const all = this.dynamicNavItems();
-    return all.slice(0, 5);
+  // Context for per-user, per-company, per-role mobile bottom-nav shortcuts
+  readonly mobileNavContext = computed(() => ({
+    userUuid: this.currentUser()?.usr_uuid ?? null,
+    companyUuid: this.activeCompany()?.cmp_uuid ?? null,
+    roleUuid: this.activeRoleUuid() || null,
+  }));
+
+  // Mobile bottom navigation items resolved via persisted preferences and RBAC
+  readonly bottomNavItems = computed<DynamicNavMenuItem[]>(() =>
+    this.mobileNavPreferences.resolveBottomNavItems(
+      this.dynamicNavItems(),
+      this.mobileNavContext()
+    )
+  );
+
+  readonly bottomNavKeySet = computed<Set<string>>(
+    () => new Set(this.bottomNavItems().map((item) => item.key))
+  );
+
+  readonly unpinnedNavItems = computed<DynamicNavMenuItem[]>(() => {
+    const pinned = this.bottomNavKeySet();
+    return this.dynamicNavItems().filter((item) => !pinned.has(item.key));
   });
+
+  readonly hasCustomBottomNav = computed<boolean>(() =>
+    this.mobileNavPreferences.hasCustomPreferences(this.mobileNavContext())
+  );
 
   private filterByRbac(items: DynamicNavMenuItem[]): DynamicNavMenuItem[] {
     return items.filter((item) => {
@@ -250,8 +288,55 @@ export class UserLayoutComponent {
     return initials || (user.usr_nick ? user.usr_nick.charAt(0).toUpperCase() : 'U');
   });
 
+  public openMobileDrawer(): void {
+    this.isMobileDrawerOpen.set(true);
+  }
+
+  public closeMobileDrawer(): void {
+    this.isMobileDrawerOpen.set(false);
+    this.isEditingShortcuts.set(false);
+  }
+
+  public toggleMobileDrawer(): void {
+    if (this.isMobileDrawerOpen()) {
+      this.closeMobileDrawer();
+    } else {
+      this.openMobileDrawer();
+    }
+  }
+
+  public toggleShortcutEditing(): void {
+    this.isEditingShortcuts.update((editing) => !editing);
+  }
+
+  public isPinnedToBottomNav(key: string): boolean {
+    return this.bottomNavKeySet().has(key);
+  }
+
+  public onToggleBottomShortcut(key: string): void {
+    this.mobileNavPreferences.toggleShortcut(
+      key,
+      this.dynamicNavItems(),
+      this.mobileNavContext()
+    );
+  }
+
+  public onMoveBottomShortcut(key: string, direction: 'up' | 'down'): void {
+    this.mobileNavPreferences.moveShortcut(
+      key,
+      direction,
+      this.dynamicNavItems(),
+      this.mobileNavContext()
+    );
+  }
+
+  public onResetBottomShortcuts(): void {
+    this.mobileNavPreferences.resetDefaults(this.mobileNavContext());
+  }
+
   public onRoleUuidChange(newRolUuid: string): void {
     this.companyContext.setActiveRoleUuid(newRolUuid);
+    this.closeMobileDrawer();
   }
 
   public onCompanyChange(cmpUuid: string): void {
@@ -259,6 +344,7 @@ export class UserLayoutComponent {
     if (found) {
       this.companyContext.setActiveCompany(found);
     }
+    this.closeMobileDrawer();
   }
 
   public getRoleName(item: UserRolCompanyInterface): string {
@@ -266,6 +352,7 @@ export class UserLayoutComponent {
   }
 
   public onLogout(): void {
+    this.closeMobileDrawer();
     this.authService.logout();
   }
 }
