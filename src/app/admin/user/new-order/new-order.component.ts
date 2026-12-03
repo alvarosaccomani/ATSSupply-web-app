@@ -88,6 +88,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   readonly orderStatus = signal<string>('PENDIENTE DE ENTREGA');
   readonly orderNotes = signal<string>('');
+  readonly isSeller = this._companyContext.isSeller;
 
   // Modal Alta Rápida de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -473,11 +474,13 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
 
     // Mapeo de estado a convención del backend
-    const rawStatus = this.orderStatus();
+    // Regla de negocio: el vendedor solo levanta pedidos (PENDIENTE_DE_ENTREGA), no cobra.
     let backendStatus: OrderStatus = 'PENDIENTE_DE_ENTREGA';
-    if (rawStatus === 'PAGADO') backendStatus = 'PAGADO';
-    if (rawStatus === 'ENTREGADO DEBE') backendStatus = 'ENTREGADO_DEBE';
-    if (rawStatus === 'CUENTA CORRIENTE') backendStatus = 'CUENTA_CORRIENTE';
+    if (!this.isSeller()) {
+      const rawStatus = this.orderStatus();
+      if (rawStatus === 'PAGADO') backendStatus = 'PAGADO';
+      if (rawStatus === 'ENTREGADO DEBE') backendStatus = 'ENTREGADO_DEBE';
+    }
 
     const orderPayload: OrderCreateInput = {
       cmp_uuid,

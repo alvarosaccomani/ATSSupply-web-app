@@ -189,20 +189,30 @@
         </div>
       }
 
-      <div class="mb-3">
-        <label for="orderStatusSelect" class="fw-semibold small mb-1">Condición de Cobro</label>
-        <select
-          id="orderStatusSelect"
-          class="form-select"
-          [ngModel]="orderStatus()"
-          (ngModelChange)="orderStatus.set($event)"
-        >
-          <option value="PENDIENTE DE ENTREGA">PENDIENTE DE ENTREGA</option>
-          <option value="PAGADO">PAGADO (Efectivo / Transferencia)</option>
-          <option value="ENTREGADO DEBE">ENTREGADO DEBE</option>
-          <option value="CUENTA CORRIENTE">CUENTA CORRIENTE</option>
-        </select>
-      </div>
+      @if (isSeller()) {
+        <div class="mb-3 p-2 px-3 rounded-3 bg-light border d-flex align-items-center justify-content-between small">
+          <span class="text-muted fw-semibold">
+            <i class="bi bi-clock-history text-primary me-1"></i>Estado inicial:
+          </span>
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+            PENDIENTE DE ENTREGA
+          </span>
+        </div>
+      } @else {
+        <div class="mb-3">
+          <label for="orderStatusSelect" class="fw-semibold small mb-1">Condición de Cobro</label>
+          <select
+            id="orderStatusSelect"
+            class="form-select"
+            [ngModel]="orderStatus()"
+            (ngModelChange)="orderStatus.set($event)"
+          >
+            <option value="PENDIENTE DE ENTREGA">PENDIENTE DE ENTREGA</option>
+            <option value="PAGADO">PAGADO (Efectivo / Transferencia)</option>
+            <option value="ENTREGADO DEBE">ENTREGADO DEBE</option>
+          </select>
+        </div>
+      }
 
       <div class="mb-3">
         <label for="orderNotesInput" class="fw-semibold small mb-1">Observaciones de entrega</label>
