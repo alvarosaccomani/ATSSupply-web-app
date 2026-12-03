@@ -12,6 +12,7 @@ import { CustomerInterface } from '@interfaces/customer';
 import { CustomerMovementInterface } from '@interfaces/customer-movement';
 
 export type CustomerTierCode = 'A' | 'B' | 'C';
+export type CustomerCreditFilter = 'ALL' | 'WITH_CREDIT' | 'WITH_DEBT';
 
 export interface CustomerViewItem {
   id: string;
@@ -20,6 +21,7 @@ export interface CustomerViewItem {
   address: string;
   phone: string;
   contactName?: string | null;
+  notes?: string | null;
   hasCredit: boolean;
   currentBalance: number;
   lat?: number | null;
