@@ -10,7 +10,8 @@ import { AuthService } from '@services/auth';
 import { OfflineSyncService } from '@services/offline-sync';
 import { IndexedDbService } from '@services/indexed-db';
 import { PriceTierService } from '@services/price-tiers';
-import { CustomerFormModal } from '@components/customer-form-modal/customer-form-modal';
+import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
+import { CustomerSearchSelect } from '@components/customer-search-select/customer-search-select';
 import { OrderCreateInput, OrderStatus } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { CustomerInterface } from '@interfaces/customer';
@@ -23,6 +24,7 @@ export interface PosCustomer {
   tier: PriceTierCode;
   address: string;
   phone: string;
+  contactName?: string | null;
   lat?: number | null;
   lng?: number | null;
   distanceMeters?: number;
@@ -46,7 +48,7 @@ export interface CartItem {
 @Component({
   selector: 'app-new-order',
   standalone: true,
-  imports: [CommonModule, FormsModule, CustomerFormModal],
+  imports: [CommonModule, FormsModule, CustomerFormModal, CustomerSearchSelect],
   templateUrl: './new-order.component.html',
   styleUrl: './new-order.component.scss'
 })
@@ -262,6 +264,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         tier: tierCode,
         address: c.cus_address || '',
         phone: c.cus_phone || '',
+        contactName: c.cus_contactname || null,
         lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
         lng: c.cus_lng !== undefined && c.cus_lng !== null ? Number(c.cus_lng) : null
       };
@@ -561,6 +564,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         name: savedCus.cus_name,
         address: savedCus.cus_address,
         phone: savedCus.cus_phone || '',
+        contactName: savedCus.cus_contactname || null,
         lat: savedCus.cus_lat !== undefined && savedCus.cus_lat !== null ? Number(savedCus.cus_lat) : null,
         lng: savedCus.cus_lng !== undefined && savedCus.cus_lng !== null ? Number(savedCus.cus_lng) : null,
         tier: tierCode
@@ -575,6 +579,14 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         this._indexedDb.saveCustomers(cmp_uuid, [savedCus]);
       }
     }
+  }
+
+  public onExistingCustomerSelected(customer: CustomerModalData): void {
+    const existingId = customer.id || customer.cus_uuid;
+    if (existingId) {
+      this.onCustomerChange(existingId);
+    }
+    this.showQuickCustomerModal.set(false);
   }
 
   public formatMoney(amount: number): string {

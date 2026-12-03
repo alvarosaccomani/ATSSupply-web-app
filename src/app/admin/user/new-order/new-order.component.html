@@ -45,40 +45,20 @@
         </div>
       }
 
-      <select
-        id="orderCustomerSelect"
-        class="form-select"
-        [ngModel]="selectedCustomerId()"
-        (ngModelChange)="onCustomerChange($event)"
-      >
-        @if (customers().length === 0) {
-          <option value="" disabled selected>No hay clientes registrados</option>
-        }
-        @for (cus of customers(); track cus.id) {
-          <option [value]="cus.id">
-            {{ cus.name }} (Cat {{ cus.tier }})
-            @if (cus.distanceMeters !== undefined) {
-              — a {{ formatDistance(cus.distanceMeters) }}
-            }
-          </option>
-        }
-      </select>
+      <app-customer-search-select
+        [customers]="customers()"
+        [selectedId]="selectedCustomerId()"
+        [disabled]="isLoading()"
+        placeholder="Buscar cliente por nombre, calle o número..."
+        (selectionChange)="onCustomerChange($event)"
+      ></app-customer-search-select>
 
-      @if (selectedCustomer()) {
+      @if (selectedCustomer()?.phone) {
         <div class="mt-2 small text-muted d-flex flex-wrap align-items-center gap-3">
           <span>
-            <i class="bi bi-geo-alt-fill text-primary me-1"></i>
-            {{ selectedCustomer()?.address || 'Sin dirección registrada' }}
-            @if (selectedCustomer()?.distanceMeters !== undefined) {
-              <strong class="text-success ms-1">(a {{ formatDistance(selectedCustomer()!.distanceMeters!) }})</strong>
-            }
+            <i class="bi bi-telephone-fill text-success me-1"></i>
+            {{ selectedCustomer()?.phone }}
           </span>
-          @if (selectedCustomer()?.phone) {
-            <span>
-              <i class="bi bi-telephone-fill text-success me-1"></i>
-              {{ selectedCustomer()?.phone }}
-            </span>
-          }
         </div>
       }
     </div>
@@ -297,6 +277,8 @@
 <app-customer-form-modal
   [isOpen]="showQuickCustomerModal()"
   [priceTiers]="priceTiers()"
+  [existingCustomers]="customers()"
   (closed)="onQuickCustomerClosed()"
   (saved)="onQuickCustomerSaved($event)"
+  (existingSelected)="onExistingCustomerSelected($event)"
 ></app-customer-form-modal>
