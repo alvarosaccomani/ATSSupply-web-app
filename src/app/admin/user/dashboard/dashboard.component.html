@@ -87,9 +87,9 @@
   <div class="ats-card p-3 p-lg-4 mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <span class="fw-bold">
-        <i class="bi bi-cash-coin me-2 text-success"></i>Resumen Financiero y Cierre Diario
+        <i class="bi bi-cash-coin me-2 text-success"></i>{{ isSeller() ? 'Mi Resumen Financiero y Cierre Diario' : 'Resumen Financiero y Cierre Diario' }}
       </span>
-      <span class="badge bg-light text-secondary border">Jornada Actual</span>
+      <span class="badge bg-light text-secondary border">{{ isSeller() ? 'Mis Ventas' : 'Jornada Actual' }}</span>
     </div>
     <div class="row g-3 text-center">
       <div class="col-4">
@@ -115,7 +115,7 @@
 }
 
 <!-- MAPA DE CALOR COMERCIAL Y ZONAS FRÍAS (DECISIONES DEL DUEÑO) -->
-@if (role() === 'OWNER' && showSales()) {
+@if (isOwner() && showSales()) {
   <div class="ats-card p-3 p-lg-4 mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
@@ -255,7 +255,9 @@
   <!-- Pedidos del Día -->
   <div [class]="showProduction() ? 'col-12 col-lg-8' : 'col-12'">
     <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6 class="fw-bold mb-0 text-uppercase text-muted" style="font-size: 0.8rem;">Pedidos del Día</h6>
+      <h6 class="fw-bold mb-0 text-uppercase text-muted" style="font-size: 0.8rem;">
+        {{ isSeller() ? 'Mis Pedidos del Día' : 'Pedidos del Día' }}
+      </h6>
       @if (showSales()) {
         <a routerLink="/admin/user/new-order" class="btn btn-sm btn-primary rounded-pill px-3">
           + Nuevo Pedido

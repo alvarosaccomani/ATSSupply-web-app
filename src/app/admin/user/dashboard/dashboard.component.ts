@@ -4,8 +4,9 @@ import { CommonModule } from '@angular/common';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { CompanyContextService } from '@services/company-context';
+import { AuthService } from '@services/auth';
 import { ProductService } from '@services/products';
-import { OrderService } from '@services/orders';
+import { OrderFilters, OrderService } from '@services/orders';
 import { ProductionOrderService } from '@services/production-orders';
 import { MachineService } from '@services/machines';
 import { MenusService } from '@services/menus';
@@ -66,6 +67,7 @@ export interface DashboardShortcutItem {
 })
 export class DashboardComponent implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
+  private readonly _authService = inject(AuthService);
   private readonly _productService = inject(ProductService);
   private readonly _orderService = inject(OrderService);
   private readonly _productionOrderService = inject(ProductionOrderService);
@@ -355,9 +357,12 @@ export class DashboardComponent implements OnInit {
   );
 
   constructor() {
-    // Reaccionar automáticamente ante cambios de compañía activa
+    // Reaccionar automáticamente ante cambios de compañía activa, rol activo o usuario autenticado
     effect(() => {
       const comp = this._companyContext.activeCompany();
+      this._companyContext.activeRole();
+      this._authService.currentUser();
+
       if (comp?.cmp_uuid) {
         this.loadDashboardData();
         this.loadMenuShortcuts(comp.cmp_uuid);
@@ -431,53 +436,70 @@ export class DashboardComponent implements OnInit {
       error: (err) => console.warn('Error al cargar stock para dashboard:', err)
     });
 
-    // Cargar Pedidos del Día
-    this._orderService.getOrders(cmp_uuid).subscribe({
-      next: (res) => {
-        this.isLoading.set(false);
-        if (res?.data && Array.isArray(res.data)) {
-          const mappedOrders: DashboardOrderItem[] = res.data.map((ord: OrderInterface) => {
-            const rawDetails = (ord as any).details || [];
-            const totalUnits = rawDetails.reduce(
-              (acc: number, d: any) => acc + (Number(d.ordd_quantity) || 0),
-              0
-            );
-            const summaryParts = rawDetails.map(
-              (d: any) => `${d.ordd_quantity}x ${d.product?.prd_name || 'Bolsa'}`
-            );
+    // Cargar Pedidos del Día (filtrados por vendedor si el rol activo es SELLER)
+    const isSellerRole = this.isSeller();
+    const currentUserUuid = this._authService.currentUser()?.usr_uuid;
+    const orderFilters: OrderFilters | undefined =
+      isSellerRole && currentUserUuid
+        ? { usr_uuid_seller: currentUserUuid }
+        : undefined;
 
-            return {
-              id: ord.ord_uuid,
-              customerName: (ord as any).customer?.cus_name || 'Cliente sin nombre',
-              customerTier: 'C',
-              address: (ord as any).customer?.cus_address || 'Sin dirección',
-              itemsSummary: summaryParts.join(', ') || 'Sin detalle',
-              total: Number(ord.ord_totalamount) || 0,
-              totalUnits: totalUnits || 0,
-              status: this._mapToDashboardStatus(ord.ord_status as BackendOrderStatus)
-            };
-          });
+    if (isSellerRole && !currentUserUuid) {
+      this.orders.set([]);
+      this.rawOrders.set([]);
+      this.isLoading.set(false);
+    } else {
+      this._orderService.getOrders(cmp_uuid, orderFilters).subscribe({
+        next: (res) => {
+          this.isLoading.set(false);
+          if (res?.data && Array.isArray(res.data)) {
+            const mappedOrders: DashboardOrderItem[] = res.data.map((ord: OrderInterface) => {
+              const rawDetails = (ord as any).details || [];
+              const totalUnits = rawDetails.reduce(
+                (acc: number, d: any) => acc + (Number(d.ordd_quantity) || 0),
+                0
+              );
+              const summaryParts = rawDetails.map(
+                (d: any) => `${d.ordd_quantity}x ${d.product?.prd_name || 'Bolsa'}`
+              );
 
-          this.orders.set(mappedOrders);
-          this.rawOrders.set(res.data);
+              return {
+                id: ord.ord_uuid,
+                customerName: (ord as any).customer?.cus_name || 'Cliente sin nombre',
+                customerTier: 'C',
+                address: (ord as any).customer?.cus_address || 'Sin dirección',
+                itemsSummary: summaryParts.join(', ') || 'Sin detalle',
+                total: Number(ord.ord_totalamount) || 0,
+                totalUnits: totalUnits || 0,
+                status: this._mapToDashboardStatus(ord.ord_status as BackendOrderStatus)
+              };
+            });
+
+            this.orders.set(mappedOrders);
+            this.rawOrders.set(res.data);
+          }
+        },
+        error: (err) => {
+          this.isLoading.set(false);
+          this.errorMessage.set('No se pudieron consultar los pedidos de la jornada.');
+          console.warn('Error al cargar pedidos para dashboard:', err);
         }
-      },
-      error: (err) => {
-        this.isLoading.set(false);
-        this.errorMessage.set('No se pudieron consultar los pedidos de la jornada.');
-        console.warn('Error al cargar pedidos para dashboard:', err);
-      }
-    });
+      });
+    }
 
-    // Cargar Clientes para Inteligencia Comercial y Mapa de Calor
-    this._customerService.getCustomers(cmp_uuid).subscribe({
-      next: (res) => {
-        if (res?.data && Array.isArray(res.data)) {
-          this.rawCustomers.set(res.data);
-        }
-      },
-      error: (err) => console.warn('Error al cargar clientes para heatmap:', err)
-    });
+    // Cargar Clientes para Inteligencia Comercial y Mapa de Calor (solo Dueño / Sysadmin)
+    if (this.isOwner() && this.showSales()) {
+      this._customerService.getCustomers(cmp_uuid).subscribe({
+        next: (res) => {
+          if (res?.data && Array.isArray(res.data)) {
+            this.rawCustomers.set(res.data);
+          }
+        },
+        error: (err) => console.warn('Error al cargar clientes para heatmap:', err)
+      });
+    } else {
+      this.rawCustomers.set([]);
+    }
 
     // Cargar Lotes de Producción si la empresa tiene producción activa
     if (this.showProduction()) {
