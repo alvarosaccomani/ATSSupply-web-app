@@ -31,6 +31,8 @@ export interface CustomerModalData {
   cus_phone?: string;
   contactName?: string | null;
   cus_contactname?: string | null;
+  notes?: string | null;
+  cus_notes?: string | null;
   tier?: CustomerFormTierCode;
   prct_uuid?: string;
   hasCredit?: boolean;
