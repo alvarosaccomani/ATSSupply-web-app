@@ -218,6 +218,19 @@
           </div>
 
           <div class="mb-3">
+            <label for="modalCusNotes" class="form-label small fw-semibold">Observaciones del Cliente</label>
+            <textarea
+              id="modalCusNotes"
+              class="form-control"
+              rows="2"
+              placeholder="Ej: Tocar timbre azul, entrar por portón lateral, llamar antes de llegar..."
+              [ngModel]="notes()"
+              (ngModelChange)="notes.set($event)"
+              [disabled]="isSaving()"
+            ></textarea>
+          </div>
+
+          <div class="mb-3">
             <label for="modalCusTier" class="form-label small fw-semibold">Categoría / Lista de Precios</label>
             <select
               id="modalCusTier"

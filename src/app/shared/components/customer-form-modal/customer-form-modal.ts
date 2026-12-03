@@ -91,6 +91,7 @@ export class CustomerFormModal implements OnChanges {
   readonly name = signal<string>('');
   readonly address = signal<string>('');
   readonly phone = signal<string>('');
+  readonly notes = signal<string>('');
   readonly tier = signal<string>('C');
   readonly hasCredit = signal<boolean>(false);
   readonly lat = signal<number | null>(null);
@@ -242,6 +243,7 @@ export class CustomerFormModal implements OnChanges {
       this.name.set(this.customer.name || this.customer.cus_name || '');
       this.address.set(this.customer.address || this.customer.cus_address || '');
       this.phone.set(this.customer.phone || this.customer.cus_phone || '');
+      this.notes.set(this.customer.notes || this.customer.cus_notes || '');
       this.tier.set(this.customer.tier || 'C');
       this.hasCredit.set(Boolean(this.customer.hasCredit ?? this.customer.cus_hascredit));
       this.lat.set(this.customer.lat ?? this.customer.cus_lat ?? null);
@@ -250,6 +252,7 @@ export class CustomerFormModal implements OnChanges {
       this.name.set('');
       this.address.set('');
       this.phone.set('');
+      this.notes.set('');
       this.tier.set('C');
       this.hasCredit.set(false);
       this.lat.set(null);
@@ -349,6 +352,7 @@ export class CustomerFormModal implements OnChanges {
       cus_name: name.toUpperCase(),
       cus_address: address,
       cus_phone: this.phone().trim(),
+      cus_notes: this.notes().trim() || null,
       cus_lat: this.lat(),
       cus_lng: this.lng(),
       cus_hascredit: this.isOwner() ? this.hasCredit() : false,
