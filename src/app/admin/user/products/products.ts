@@ -33,6 +33,9 @@ export class Products implements OnInit {
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _productBomService = inject(ProductBomService);
 
+  // Permisos de administración (solo Dueño / Sysadmin pueden crear, editar o eliminar productos)
+  readonly isOwner = this._companyContext.isOwner;
+
   // Estados de carga y feedback
   readonly isLoading = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
@@ -167,6 +170,7 @@ export class Products implements OnInit {
    * Abre el modal para dar de alta un nuevo producto.
    */
   public openCreateModal(): void {
+    if (!this.isOwner()) return;
     this.isEditing.set(false);
     this.currentPrdUuid.set(null);
     this.formCode.set('');
@@ -194,6 +198,7 @@ export class Products implements OnInit {
    * Abre el modal para editar un producto existente.
    */
   public openEditModal(product: ProductInterface): void {
+    if (!this.isOwner()) return;
     this.isEditing.set(true);
     this.currentPrdUuid.set(product.prd_uuid);
     this.formCode.set(product.prd_code || '');
@@ -308,6 +313,7 @@ export class Products implements OnInit {
    * Persiste la creación o actualización en el backend.
    */
   public saveProduct(): void {
+    if (!this.isOwner()) return;
     if (!this.formName().trim()) {
       this.errorMessage.set('El nombre del producto es obligatorio.');
       return;
@@ -426,6 +432,7 @@ export class Products implements OnInit {
    * Cambia el estado activo/inactivo de un producto.
    */
   public toggleProductActive(product: ProductInterface): void {
+    if (!this.isOwner()) return;
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
     const newStatus = !product.prd_active;
 
@@ -453,6 +460,7 @@ export class Products implements OnInit {
    * Elimina un producto.
    */
   public deleteProduct(product: ProductInterface): void {
+    if (!this.isOwner()) return;
     if (!confirm(`¿Estás seguro de eliminar el producto "${product.prd_name}"?`)) return;
 
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';

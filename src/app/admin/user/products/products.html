@@ -6,11 +6,13 @@
     </h4>
     <small class="text-muted">Administración centralizada de artículos, stock crítico y listas de precios</small>
   </div>
-  <div>
-    <button type="button" class="btn btn-primary fw-semibold px-3 py-2" (click)="openCreateModal()">
-      <i class="bi bi-plus-circle me-1"></i>Nuevo Producto
-    </button>
-  </div>
+  @if (isOwner()) {
+    <div>
+      <button type="button" class="btn btn-primary fw-semibold px-3 py-2" (click)="openCreateModal()">
+        <i class="bi bi-plus-circle me-1"></i>Nuevo Producto
+      </button>
+    </div>
+  }
 </div>
 
 <!-- Tarjetas de Resumen (KPIs) -->
@@ -123,7 +125,9 @@
           <th class="py-3 text-end">Alerta Mín.</th>
           <th class="py-3">Precios por Categoría</th>
           <th class="py-3 text-center">Estado</th>
-          <th class="pe-3 py-3 text-end">Acciones</th>
+          @if (isOwner()) {
+            <th class="pe-3 py-3 text-end">Acciones</th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -182,30 +186,32 @@
                 <span class="badge bg-secondary-subtle text-secondary">Inactivo</span>
               }
             </td>
-            <td class="pe-3 text-end">
-              <div class="btn-group btn-group-sm">
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary"
-                  title="Editar Producto"
-                  (click)="openEditModal(product)"
-                >
-                  <i class="bi bi-pencil"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline-danger"
-                  title="Eliminar Producto"
-                  (click)="deleteProduct(product)"
-                >
-                  <i class="bi bi-trash"></i>
-                </button>
-              </div>
-            </td>
+            @if (isOwner()) {
+              <td class="pe-3 text-end">
+                <div class="btn-group btn-group-sm">
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    title="Editar Producto"
+                    (click)="openEditModal(product)"
+                  >
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-danger"
+                    title="Eliminar Producto"
+                    (click)="deleteProduct(product)"
+                  >
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+              </td>
+            }
           </tr>
         } @empty {
           <tr>
-            <td colspan="8" class="text-center py-4 text-muted">
+            <td [attr.colspan]="isOwner() ? 8 : 7" class="text-center py-4 text-muted">
               @if (isLoading()) {
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                 Cargando catálogo de productos...
@@ -222,7 +228,7 @@
 </div>
 
 <!-- Modal de Alta / Edición -->
-@if (isFormOpen()) {
+@if (isOwner() && isFormOpen()) {
   <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content border-0 shadow">
