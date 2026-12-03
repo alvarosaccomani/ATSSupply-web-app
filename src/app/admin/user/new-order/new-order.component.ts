@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { CustomerService } from '@services/customers';
 import { ProductService } from '@services/products';
-import { OrderService } from '@services/orders';
+import { OrderService, formatOrderNumber, formatYmdToDisplay, getLocalDateYmd } from '@services/orders';
 import { CompanyContextService } from '@services/company-context';
 import { AuthService } from '@services/auth';
 import { OfflineSyncService } from '@services/offline-sync';
@@ -88,7 +88,17 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   readonly orderStatus = signal<string>('PENDIENTE DE ENTREGA');
   readonly orderNotes = signal<string>('');
+  readonly scheduledDate = signal<string>(getLocalDateYmd());
   readonly isSeller = this._companyContext.isSeller;
+
+  readonly isFutureScheduledDate = computed<boolean>(() => {
+    const selected = this.scheduledDate();
+    return Boolean(selected && selected > getLocalDateYmd());
+  });
+
+  readonly scheduledDateDisplay = computed<string>(() =>
+    formatYmdToDisplay(this.scheduledDate())
+  );
 
   // Modal Alta Rápida de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -316,6 +326,17 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.draftQuantities.set(initialDraft);
     this.orderNotes.set('');
     this.orderStatus.set('PENDIENTE DE ENTREGA');
+    this.scheduledDate.set(getLocalDateYmd());
+  }
+
+  public setScheduledToday(): void {
+    this.scheduledDate.set(getLocalDateYmd());
+  }
+
+  public setScheduledTomorrow(): void {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    this.scheduledDate.set(getLocalDateYmd(tomorrow));
   }
 
   public updateQuantity(productId: string, delta: number): void {
@@ -486,6 +507,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       cmp_uuid,
       cus_uuid,
       usr_uuid_seller: seller_uuid,
+      ord_scheduleddate: this.scheduledDate() || getLocalDateYmd(),
       ord_notes: this.orderNotes().trim() || null,
       ord_status: backendStatus,
       details: this.cartItems().map((item) => ({
@@ -515,12 +537,16 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
     // Si estamos con conexión, enviar al backend con fallback a cola local ante fallo de red
     this._orderService.saveOrder(orderPayload).subscribe({
-      next: () => {
+      next: (res) => {
+        const scheduledLabel = this.isFutureScheduledDate()
+          ? ` (programado para el ${this.scheduledDateDisplay()})`
+          : '';
+        const orderRef = res?.data ? ` ${formatOrderNumber(res.data)}` : '';
         this.isSubmitting.set(false);
         this.resetOrderForm();
         this._showSuccessFeedback(
           'ONLINE',
-          '¡Pedido registrado y confirmado en el servidor con éxito!'
+          `¡Pedido${orderRef} registrado y confirmado con éxito${scheduledLabel}!`
         );
       },
       error: async (err) => {

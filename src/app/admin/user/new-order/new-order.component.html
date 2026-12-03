@@ -189,6 +189,46 @@
         </div>
       }
 
+      <!-- Fecha Programada de Entrega -->
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label for="orderScheduledDate" class="fw-semibold small mb-0">
+            <i class="bi bi-calendar-event text-primary me-1"></i>Fecha Programada de Entrega
+          </label>
+          <div class="btn-group btn-group-sm">
+            <button
+              type="button"
+              class="btn btn-outline-secondary py-0 px-2"
+              style="font-size: 0.72rem;"
+              (click)="setScheduledToday()"
+            >
+              Hoy
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline-secondary py-0 px-2"
+              style="font-size: 0.72rem;"
+              (click)="setScheduledTomorrow()"
+            >
+              Mañana
+            </button>
+          </div>
+        </div>
+        <input
+          type="date"
+          id="orderScheduledDate"
+          class="form-control"
+          [ngModel]="scheduledDate()"
+          (ngModelChange)="scheduledDate.set($event)"
+        />
+        @if (isFutureScheduledDate()) {
+          <div class="mt-1 small text-primary d-flex align-items-center gap-1">
+            <i class="bi bi-calendar-check-fill"></i>
+            <span>Pedido agendado en calendario para el <strong>{{ scheduledDateDisplay() }}</strong>.</span>
+          </div>
+        }
+      </div>
+
       @if (isSeller()) {
         <div class="mb-3 p-2 px-3 rounded-3 bg-light border d-flex align-items-center justify-content-between small">
           <span class="text-muted fw-semibold">
