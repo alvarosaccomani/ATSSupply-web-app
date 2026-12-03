@@ -50,6 +50,7 @@ export class CustomersComponent implements OnInit {
   readonly successMessage = signal<string | null>(null);
 
   readonly searchQuery = signal<string>('');
+  readonly creditFilter = signal<CustomerCreditFilter>('ALL');
 
   // Modal Alta / Edición de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -72,11 +73,26 @@ export class CustomersComponent implements OnInit {
   readonly paymentNotes = signal<string>('');
   readonly isSubmittingPayment = signal<boolean>(false);
 
-  // Computed Signals (búsqueda multi-campo y multi-token sin acentos)
+  // Computed Signals (búsqueda multi-campo y filtro de cuenta corriente)
   readonly filteredCustomers = computed<CustomerViewItem[]>(() => {
     const q = this.searchQuery();
-    if (!q.trim()) return this.customers();
-    return this.customers().filter((c) => matchesCustomerSearch(c, q));
+    const creditMode = this.creditFilter();
+
+    return this.customers().filter((c) => {
+      if (creditMode === 'WITH_CREDIT' && !c.hasCredit) return false;
+      if (creditMode === 'WITH_DEBT' && (!c.hasCredit || c.currentBalance <= 0)) return false;
+      if (q.trim() && !matchesCustomerSearch(c, q)) return false;
+      return true;
+    });
+  });
+
+  readonly creditStats = computed(() => {
+    const list = this.customers();
+    return {
+      all: list.length,
+      withCredit: list.filter((c) => c.hasCredit).length,
+      withDebt: list.filter((c) => c.hasCredit && c.currentBalance > 0).length
+    };
   });
 
   readonly tierStats = computed(() => {
@@ -156,6 +172,7 @@ export class CustomersComponent implements OnInit {
               address: c.cus_address || '',
               phone: c.cus_phone || '',
               contactName: c.cus_contactname || null,
+              notes: c.cus_notes || null,
               hasCredit: Boolean(c.cus_hascredit),
               currentBalance: Number(c.cus_currentbalance) || 0,
               lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
@@ -208,6 +225,7 @@ export class CustomersComponent implements OnInit {
       name: customer.name,
       address: customer.address,
       phone: customer.phone,
+      notes: customer.notes ?? null,
       tier: customer.tier,
       hasCredit: customer.hasCredit,
       lat: customer.lat,

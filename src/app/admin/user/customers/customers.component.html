@@ -31,6 +31,34 @@
   </div>
 </div>
 
+<!-- Filtros rápidos de Cuenta Corriente -->
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <button
+    type="button"
+    class="btn btn-sm rounded-pill px-3 fw-semibold"
+    [ngClass]="creditFilter() === 'ALL' ? 'btn-dark' : 'btn-outline-secondary'"
+    (click)="creditFilter.set('ALL')"
+  >
+    Todos ({{ creditStats().all }})
+  </button>
+  <button
+    type="button"
+    class="btn btn-sm rounded-pill px-3 fw-semibold"
+    [ngClass]="creditFilter() === 'WITH_CREDIT' ? 'btn-info text-white' : 'btn-outline-info'"
+    (click)="creditFilter.set('WITH_CREDIT')"
+  >
+    <i class="bi bi-journal-check me-1"></i>Con Cta. Cte. ({{ creditStats().withCredit }})
+  </button>
+  <button
+    type="button"
+    class="btn btn-sm rounded-pill px-3 fw-semibold"
+    [ngClass]="creditFilter() === 'WITH_DEBT' ? 'btn-danger' : 'btn-outline-danger'"
+    (click)="creditFilter.set('WITH_DEBT')"
+  >
+    <i class="bi bi-exclamation-circle me-1"></i>Con Deuda ({{ creditStats().withDebt }})
+  </button>
+</div>
+
 @if (successMessage()) {
   <div class="alert alert-success alert-dismissible fade show py-2 small mb-3" role="alert">
     <i class="bi bi-check-circle-fill me-1"></i>
@@ -93,8 +121,14 @@
           </div>
 
           @if (c.phone) {
-            <div class="text-muted small mb-3">
+            <div class="text-muted small mb-2">
               <i class="bi bi-telephone-fill text-success me-1"></i>{{ c.phone }}
+            </div>
+          }
+
+          @if (c.notes) {
+            <div class="text-muted small mb-3 fst-italic">
+              <i class="bi bi-sticky-fill text-warning me-1"></i>{{ c.notes }}
             </div>
           }
         </div>
