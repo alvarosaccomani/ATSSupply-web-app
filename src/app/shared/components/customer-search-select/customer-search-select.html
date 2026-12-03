@@ -1,1 +1,142 @@
-<p>customer-search-select works!</p>
+<div class="customer-search-select position-relative" [class.is-open]="isOpen()">
+  <!-- Trigger principal con vista de 2 niveles -->
+  <button
+    type="button"
+    class="select-trigger form-control text-start d-flex align-items-center justify-content-between gap-2"
+    [class.border-primary]="isOpen()"
+    [disabled]="disabled()"
+    (click)="toggleDropdown()"
+    (keydown)="onTriggerKeydown($event)"
+    aria-haspopup="listbox"
+    [attr.aria-expanded]="isOpen()"
+  >
+    <div class="flex-grow-1 overflow-hidden">
+      @if (selectedCustomer(); as selected) {
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="fw-bold text-dark text-truncate">{{ selected.name }}</span>
+          <span class="tier-badge" [ngClass]="'tier-' + selected.tier">
+            Cat {{ selected.tier }}
+          </span>
+          @if (selected.distanceMeters !== undefined) {
+            <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.68rem;">
+              a {{ formatDistance(selected.distanceMeters) }}
+            </span>
+          }
+        </div>
+        <div class="small text-muted text-truncate mt-1">
+          <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+          <span>{{ selected.address || 'Sin dirección registrada' }}</span>
+          @if (selected.contactName) {
+            <span class="ms-2 text-secondary">
+              <i class="bi bi-person-fill me-1"></i>{{ selected.contactName }}
+            </span>
+          }
+        </div>
+      } @else if (customers().length === 0) {
+        <span class="text-muted">No hay clientes registrados</span>
+      } @else {
+        <span class="text-muted">{{ placeholder() }}</span>
+      }
+    </div>
+
+    <span class="text-muted flex-shrink-0">
+      <i class="bi" [ngClass]="isOpen() ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+    </span>
+  </button>
+
+  <!-- Panel desplegable buscable -->
+  @if (isOpen()) {
+    <div class="select-dropdown shadow-lg border rounded-3 bg-white mt-1" role="listbox">
+      <!-- Barra de búsqueda -->
+      <div class="p-2 border-bottom bg-light rounded-top-3">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted">
+            <i class="bi bi-search"></i>
+          </span>
+          <input
+            #searchInput
+            type="text"
+            class="form-control border-start-0 ps-0"
+            [placeholder]="placeholder()"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="onSearchChange($event)"
+            (keydown)="onSearchKeydown($event)"
+            autocomplete="off"
+          />
+          @if (searchQuery()) {
+            <button
+              type="button"
+              class="btn btn-outline-secondary border-start-0 bg-white text-muted"
+              title="Limpiar búsqueda"
+              (click)="clearSearch($event)"
+            >
+              <i class="bi bi-x-lg"></i>
+            </button>
+          }
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-1 px-1" style="font-size: 0.7rem;">
+          <span class="text-muted">
+            Buscá por nombre, calle, altura o contacto
+          </span>
+          <span class="text-secondary fw-semibold">
+            {{ filteredCustomers().length }} de {{ customers().length }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Listado de opciones (2 niveles) -->
+      <div class="options-list">
+        @for (cus of filteredCustomers(); track cus.id; let idx = $index) {
+          <button
+            type="button"
+            role="option"
+            class="option-item w-100 text-start border-0 bg-transparent px-3 py-2 border-bottom"
+            [class.is-selected]="cus.id === selectedId()"
+            [class.is-highlighted]="idx === highlightedIndex()"
+            [attr.aria-selected]="cus.id === selectedId()"
+            (mouseenter)="highlightedIndex.set(idx)"
+            (click)="selectOption(cus)"
+          >
+            <!-- Nivel 1: Nombre + Categoría + Distancia -->
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div class="d-flex align-items-center gap-2 flex-wrap overflow-hidden">
+                <span class="fw-bold text-dark text-truncate">{{ cus.name }}</span>
+                <span class="tier-badge" [ngClass]="'tier-' + cus.tier">
+                  Cat {{ cus.tier }}
+                </span>
+                @if (cus.distanceMeters !== undefined) {
+                  <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.66rem;">
+                    a {{ formatDistance(cus.distanceMeters) }}
+                  </span>
+                }
+              </div>
+              @if (cus.id === selectedId()) {
+                <i class="bi bi-check-lg text-primary fw-bold flex-shrink-0"></i>
+              }
+            </div>
+
+            <!-- Nivel 2: Dirección + Contacto -->
+            <div class="small text-muted text-truncate mt-1">
+              <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+              <span>{{ cus.address || 'Sin dirección registrada' }}</span>
+              @if (cus.contactName) {
+                <span class="ms-2 text-secondary">
+                  • <i class="bi bi-person me-1"></i>{{ cus.contactName }}
+                </span>
+              }
+            </div>
+          </button>
+        } @empty {
+          <div class="p-3 text-center text-muted small">
+            <i class="bi bi-search d-block fs-5 mb-1"></i>
+            @if (searchQuery()) {
+              No se encontraron clientes para "<strong>{{ searchQuery() }}</strong>".
+            } @else {
+              No hay clientes registrados.
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>
