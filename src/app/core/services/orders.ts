@@ -16,8 +16,67 @@ export interface OrderFilters {
   usr_uuid_driver?: string;
   startDate?: string;
   endDate?: string;
+  dateField?: 'order' | 'scheduled';
+  scheduledDate?: string;
+  scheduledFrom?: string;
+  scheduledTo?: string;
   page?: number;
   perPage?: number;
+}
+
+/**
+ * Formatea el identificador visible de un pedido (#0001) con fallback al UUID corto.
+ */
+export function formatOrderNumber(order?: { ord_number?: number | null; ord_uuid?: string | null } | null): string {
+  if (!order) return '#----';
+  if (order.ord_number !== undefined && order.ord_number !== null && Number(order.ord_number) > 0) {
+    return `#${String(Number(order.ord_number)).padStart(4, '0')}`;
+  }
+  if (order.ord_uuid) {
+    return `#${order.ord_uuid.substring(0, 8).toUpperCase()}`;
+  }
+  return '#----';
+}
+
+/**
+ * Convierte una fecha (o la fecha actual) al formato local YYYY-MM-DD sin corrimiento UTC.
+ */
+export function getLocalDateYmd(input?: Date | string | null): string {
+  if (typeof input === 'string') {
+    const match = input.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+  }
+  const d = input ? new Date(input) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Devuelve la fecha programada de entrega (YYYY-MM-DD) o, como fallback, la fecha de toma del pedido.
+ */
+export function extractScheduledDateYmd(order?: {
+  ord_scheduleddate?: string | null;
+  ord_orderdate?: Date | string | null;
+  ord_createdat?: Date | string | null;
+} | null): string {
+  if (!order) return getLocalDateYmd();
+  if (order.ord_scheduleddate) {
+    return getLocalDateYmd(order.ord_scheduleddate);
+  }
+  return getLocalDateYmd(order.ord_orderdate || order.ord_createdat || new Date());
+}
+
+/**
+ * Formatea YYYY-MM-DD como DD/MM/YYYY para visualización.
+ */
+export function formatYmdToDisplay(ymd?: string | null): string {
+  if (!ymd) return '-';
+  const match = ymd.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return ymd;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 @Injectable({
@@ -51,6 +110,10 @@ export class OrderService {
       if (filters.usr_uuid_driver) params = params.set('usr_uuid_driver', filters.usr_uuid_driver);
       if (filters.startDate) params = params.set('startDate', filters.startDate);
       if (filters.endDate) params = params.set('endDate', filters.endDate);
+      if (filters.dateField) params = params.set('dateField', filters.dateField);
+      if (filters.scheduledDate) params = params.set('scheduledDate', filters.scheduledDate);
+      if (filters.scheduledFrom) params = params.set('scheduledFrom', filters.scheduledFrom);
+      if (filters.scheduledTo) params = params.set('scheduledTo', filters.scheduledTo);
       if (filters.page) params = params.set('page', filters.page.toString());
       if (filters.perPage) params = params.set('perPage', filters.perPage.toString());
     }
