@@ -1,1 +1,192 @@
-<p>orders-calendar works!</p>
+<div class="row g-3">
+  <!-- Grilla del Calendario Mensual -->
+  <div class="col-12 col-xl-8">
+    <div class="ats-card p-3">
+      <!-- Encabezado de navegación mensual -->
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary rounded-circle calendar-nav-btn"
+            title="Mes anterior"
+            (click)="prevMonth()"
+          >
+            <i class="bi bi-chevron-left"></i>
+          </button>
+          <h5 class="fw-bold mb-0 text-dark text-capitalize month-title">
+            {{ monthLabel() }}
+          </h5>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary rounded-circle calendar-nav-btn"
+            title="Mes siguiente"
+            (click)="nextMonth()"
+          >
+            <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          @if (nextUpcomingDateYmd(); as nextYmd) {
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"
+              (click)="goToDate(nextYmd)"
+              title="Ir a la próxima fecha con entregas programadas"
+            >
+              <i class="bi bi-calendar-check me-1"></i>Próximo: {{ formatDateDisplay(nextYmd) }}
+            </button>
+          }
+          <button
+            type="button"
+            class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold"
+            (click)="goToToday()"
+          >
+            Hoy
+          </button>
+        </div>
+      </div>
+
+      <!-- Cabecera días de la semana -->
+      <div class="calendar-grid calendar-header mb-1">
+        @for (dayName of weekDays; track dayName) {
+          <div class="text-center small fw-bold text-muted py-1 text-uppercase" style="font-size: 0.7rem;">
+            {{ dayName }}
+          </div>
+        }
+      </div>
+
+      <!-- Celdas del mes -->
+      <div class="calendar-grid">
+        @for (cell of calendarCells(); track cell.ymd) {
+          <button
+            type="button"
+            class="calendar-cell text-start p-2 border rounded-3"
+            [class.is-other-month]="!cell.isCurrentMonth"
+            [class.is-today]="cell.isToday"
+            [class.is-selected]="cell.ymd === selectedDateYmd()"
+            [class.has-pending]="cell.pendingCount > 0"
+            (click)="selectDay(cell)"
+          >
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="day-number fw-bold" [class.today-pill]="cell.isToday">
+                {{ cell.dayNumber }}
+              </span>
+              @if (cell.totalUnits > 0) {
+                <span class="badge bg-light text-secondary border" style="font-size: 0.62rem;">
+                  {{ cell.totalUnits }} u.
+                </span>
+              }
+            </div>
+
+            @if (cell.pendingCount > 0 || cell.deliveredCount > 0) {
+              <div class="d-flex flex-column gap-1">
+                @if (cell.pendingCount > 0) {
+                  <span
+                    class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-truncate w-100 text-start"
+                    style="font-size: 0.65rem;"
+                  >
+                    <i class="bi bi-clock-fill me-1"></i>{{ cell.pendingCount }} pend.
+                  </span>
+                }
+                @if (cell.deliveredCount > 0) {
+                  <span
+                    class="badge bg-success-subtle text-success border border-success-subtle text-truncate w-100 text-start"
+                    style="font-size: 0.65rem;"
+                  >
+                    <i class="bi bi-check-circle-fill me-1"></i>{{ cell.deliveredCount }} entr.
+                  </span>
+                }
+              </div>
+            }
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel lateral: Entregas Programadas del Día Seleccionado -->
+  <div class="col-12 col-xl-4">
+    <div class="ats-card p-3 h-100 d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+        <div>
+          <span class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">
+            Entregas Programadas
+          </span>
+          <h6 class="fw-bold mb-0 text-dark">
+            <i class="bi bi-calendar-event text-primary me-1"></i>{{ selectedDateDisplay() }}
+          </h6>
+        </div>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold">
+          {{ selectedDaySummary().count }} pedido(s)
+        </span>
+      </div>
+
+      @if (selectedDaySummary().count > 0) {
+        <div class="row g-2 text-center mb-3">
+          <div class="col-4">
+            <div class="p-2 bg-light rounded-2 border">
+              <div class="text-muted" style="font-size: 0.66rem;">PENDIENTES</div>
+              <strong class="text-warning-emphasis">{{ selectedDaySummary().pending }}</strong>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 bg-light rounded-2 border">
+              <div class="text-muted" style="font-size: 0.66rem;">BOLSAS</div>
+              <strong class="text-dark">{{ selectedDaySummary().units }} u.</strong>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 bg-light rounded-2 border">
+              <div class="text-muted" style="font-size: 0.66rem;">TOTAL</div>
+              <strong class="text-primary">${{ selectedDaySummary().total | number:'1.0-0' }}</strong>
+            </div>
+          </div>
+        </div>
+      }
+
+      <div class="day-orders-list d-flex flex-column gap-2 flex-grow-1">
+        @for (ord of selectedDayOrders(); track ord.ord_uuid) {
+          <button
+            type="button"
+            class="day-order-card text-start p-2 px-3 border rounded-3 bg-white w-100"
+            (click)="orderSelect.emit(ord)"
+          >
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+              <div class="overflow-hidden">
+                <span class="badge bg-dark text-white me-1" style="font-size: 0.68rem;">
+                  {{ formatOrderNum(ord) }}
+                </span>
+                <strong class="small text-dark">{{ ord.customer?.cus_name || 'Cliente' }}</strong>
+              </div>
+              <span class="badge rounded-pill" style="font-size: 0.65rem;" [ngClass]="getStatusBadgeClass(ord.ord_status)">
+                {{ getStatusLabel(ord.ord_status) }}
+              </span>
+            </div>
+
+            <div class="text-muted text-truncate" style="font-size: 0.74rem;">
+              <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+              {{ ord.customer?.cus_address || 'Sin dirección' }}
+            </div>
+
+            <div class="small text-dark fw-semibold mt-1">
+              {{ getItemsSummary(ord) }}
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-1 pt-1 border-top" style="font-size: 0.72rem;">
+              <span class="text-muted">
+                Tomado: {{ ord.ord_orderdate | date:'dd/MM HH:mm' }}
+              </span>
+              <strong class="text-primary">${{ ord.ord_totalamount | number:'1.0-0' }}</strong>
+            </div>
+          </button>
+        } @empty {
+          <div class="text-center text-muted py-5 my-auto small">
+            <i class="bi bi-calendar2-x fs-2 d-block mb-2 opacity-50"></i>
+            No hay pedidos programados para el <strong>{{ selectedDateDisplay() }}</strong>.
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

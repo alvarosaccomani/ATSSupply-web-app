@@ -1,0 +1,90 @@
+.calendar-nav-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.month-title {
+  min-width: 170px;
+  text-align: center;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-cell {
+  min-height: 82px;
+  background-color: #ffffff;
+  border-color: #e2e8f0 !important;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+
+  &:hover {
+    border-color: #93c5fd !important;
+    background-color: #f8fafc;
+  }
+
+  &.is-other-month {
+    background-color: #f8fafc;
+    opacity: 0.55;
+  }
+
+  &.has-pending {
+    background-color: #fffbeb;
+    border-color: #fde68a !important;
+  }
+
+  &.is-selected {
+    border-color: #0d6efd !important;
+    box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.18);
+    background-color: #eff6ff;
+  }
+}
+
+.day-number {
+  font-size: 0.82rem;
+  color: #1e293b;
+}
+
+.today-pill {
+  background-color: #0d6efd;
+  color: #ffffff !important;
+  border-radius: 999px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+}
+
+.day-orders-list {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.day-order-card {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+
+  &:hover {
+    border-color: #0d6efd !important;
+    background-color: #f8fafc !important;
+  }
+}
+
+@media (max-width: 576px) {
+  .calendar-cell {
+    min-height: 64px;
+    padding: 0.25rem !important;
+  }
+}
