@@ -16,9 +16,50 @@
           </span>
         }
       </div>
-      <p class="text-muted small mb-3">
+      <p class="text-muted small mb-2">
         Total consolidado de bolsas a estibar en el vehículo según paradas pendientes.
       </p>
+
+      <!-- Selector de Fecha Programada de Reparto -->
+      <div class="p-2 bg-light rounded-3 border mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label for="deliveryDateFilter" class="form-label small fw-bold text-muted mb-0" style="font-size: 0.72rem;">
+            <i class="bi bi-calendar-event text-primary me-1"></i>FECHA DE REPARTO
+          </label>
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold"
+            style="font-size: 0.72rem;"
+            (click)="setDeliveryToday()"
+          >
+            Hoy
+          </button>
+        </div>
+        <input
+          type="date"
+          id="deliveryDateFilter"
+          class="form-control form-control-sm mb-2"
+          [value]="selectedDeliveryDate()"
+          (change)="onDeliveryDateChange($event)"
+        />
+        <div class="form-check form-switch mb-0">
+          <input
+            class="form-check-input"
+            type="checkbox"
+            id="includeFutureSwitch"
+            [checked]="includeFutureScheduled()"
+            (change)="toggleIncludeFutureScheduled()"
+          />
+          <label class="form-check-label text-muted" for="includeFutureSwitch" style="font-size: 0.72rem;">
+            Incluir programados futuros
+            @if (upcomingScheduledCount() > 0) {
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">
+                {{ upcomingScheduledCount() }}
+              </span>
+            }
+          </label>
+        </div>
+      </div>
 
       <!-- Panel / Selector de Chofer -->
       @if (isDriver()) {
@@ -349,11 +390,23 @@
           >
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-2 mb-2">
               <div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                   <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" style="font-size: 0.72rem;">
                     #{{ i + 1 }}
                   </span>
+                  <span class="badge bg-dark text-white font-monospace" style="font-size: 0.7rem;">
+                    {{ order.orderNumber }}
+                  </span>
                   <span class="fw-bold fs-5 text-dark">{{ order.customerName }}</span>
+                  @if (order.scheduledDate > selectedDeliveryDate()) {
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold" style="font-size: 0.65rem;">
+                      <i class="bi bi-calendar-event me-1"></i>Prog. {{ formatScheduledDisplay(order.scheduledDate) }}
+                    </span>
+                  } @else if (order.scheduledDate < selectedDeliveryDate()) {
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-semibold" style="font-size: 0.65rem;">
+                      <i class="bi bi-exclamation-circle me-1"></i>Del {{ formatScheduledDisplay(order.scheduledDate) }}
+                    </span>
+                  }
                   @if (closestPendingDelivery()?.order?.id === order.id) {
                     <span class="badge bg-primary text-white border fw-bold" style="font-size: 0.65rem;">
                       <i class="bi bi-geo-alt-fill me-1"></i>Más Cercana ({{ closestPendingDelivery()?.distanceFormatted }})

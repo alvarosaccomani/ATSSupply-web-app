@@ -1,7 +1,13 @@
 import { Component, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { OrderService } from '@services/orders';
+import {
+  OrderService,
+  extractScheduledDateYmd,
+  formatOrderNumber,
+  formatYmdToDisplay,
+  getLocalDateYmd
+} from '@services/orders';
 import { ProductService } from '@services/products';
 import { CompanyContextService } from '@services/company-context';
 import { OfflineSyncService } from '@services/offline-sync';
@@ -17,6 +23,8 @@ export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE
 
 export interface DeliveryOrderItem {
   id: string;
+  orderNumber: string;
+  scheduledDate: string;
   customerName: string;
   address: string;
   phone?: string;
@@ -118,9 +126,29 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     return `${user.usr_name} ${user.usr_surname || ''}`.trim();
   });
 
-  // Pedidos visibles según el chofer seleccionado
+  // Filtro por fecha programada de reparto (por defecto Hoy, ocultando futuros para no mezclar carga)
+  readonly selectedDeliveryDate = signal<string>(getLocalDateYmd());
+  readonly includeFutureScheduled = signal<boolean>(false);
+
+  // Pedidos futuros programados (pendientes posteriores a la fecha seleccionada)
+  readonly upcomingScheduledCount = computed<number>(() => {
+    const targetDate = this.selectedDeliveryDate();
+    return this.orders().filter(
+      (o) => o.status === 'PENDIENTE DE ENTREGA' && o.scheduledDate > targetDate
+    ).length;
+  });
+
+  // Pedidos visibles según fecha de reparto y chofer seleccionado
   readonly visibleOrders = computed<DeliveryOrderItem[]>(() => {
-    const list = this.orders();
+    const targetDate = this.selectedDeliveryDate();
+    const showFuture = this.includeFutureScheduled();
+    const list = this.orders().filter((o) => {
+      if (showFuture) return true;
+      if (o.scheduledDate === targetDate) return true;
+      // Mostrar pendientes atrasados de días anteriores para que no se pierdan
+      if (o.status === 'PENDIENTE DE ENTREGA' && o.scheduledDate < targetDate) return true;
+      return false;
+    });
     const selDriver = this.selectedDriverId();
     const totalDrivers = this.drivers().length;
 
@@ -381,6 +409,23 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this.detectDriverLocation(true);
   }
 
+  public onDeliveryDateChange(event: Event): void {
+    const val = (event.target as HTMLInputElement).value;
+    this.selectedDeliveryDate.set(val || getLocalDateYmd());
+  }
+
+  public setDeliveryToday(): void {
+    this.selectedDeliveryDate.set(getLocalDateYmd());
+  }
+
+  public toggleIncludeFutureScheduled(): void {
+    this.includeFutureScheduled.update((prev) => !prev);
+  }
+
+  public formatScheduledDisplay(ymd?: string | null): string {
+    return formatYmdToDisplay(ymd);
+  }
+
   public ngOnDestroy(): void {
     this._clearSuccessTimers();
   }
@@ -460,7 +505,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.isLoading.set(false);
         if (res?.data && Array.isArray(res.data)) {
-          const mappedOrders: DeliveryOrderItem[] = res.data.map((ord: OrderInterface) => {
+          const mappedOrders: DeliveryOrderItem[] = res.data
+            .filter((ord: OrderInterface) => ord.ord_status !== 'CANCELADO')
+            .map((ord: OrderInterface) => {
             const rawDetails = (ord as any).details || [];
             const summaryParts = rawDetails.map((d: any) => {
               const prodName = d.product?.prd_name || 'Bolsa';
@@ -474,6 +521,8 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
             return {
               id: ord.ord_uuid,
+              orderNumber: formatOrderNumber(ord),
+              scheduledDate: extractScheduledDateYmd(ord),
               customerName: (ord as any).customer?.cus_name || 'Cliente sin nombre',
               address: (ord as any).customer?.cus_address || 'Sin dirección',
               phone: (ord as any).customer?.cus_phone || '',
