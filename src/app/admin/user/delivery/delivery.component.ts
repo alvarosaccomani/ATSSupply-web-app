@@ -1,5 +1,6 @@
-import { Component, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { OrderService } from '@services/orders';
 import { ProductService } from '@services/products';
 import { CompanyContextService } from '@services/company-context';
@@ -48,6 +49,7 @@ export interface TruckLoadItem {
 export class DeliveryComponent implements OnInit, OnDestroy {
   @ViewChild(MapComponent) mapComponent?: MapComponent;
 
+  private readonly _router = inject(Router);
   private readonly _orderService = inject(OrderService);
   private readonly _productService = inject(ProductService);
   private readonly _companyContext = inject(CompanyContextService);
@@ -348,24 +350,34 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   });
 
   constructor() {
-    // Reaccionar automáticamente ante cambios de compañía activa
+    // Reaccionar automáticamente ante cambios de compañía activa, rol activo o usuario
     effect(() => {
       const comp = this._companyContext.activeCompany();
-      if (comp?.cmp_uuid) {
+      const activeRole = this._companyContext.activeRole();
+      this._authService.currentUser();
+
+      if (!comp?.cmp_uuid) return;
+
+      untracked(() => {
+        if (!this._companyContext.canDeliver()) {
+          this._router.navigate(['/admin/user/dashboard']);
+          return;
+        }
+
+        if (activeRole === 'DRIVER') {
+          this.selectedDriverId.set(this._authService.currentUser()?.usr_uuid || null);
+        } else {
+          this.selectedDriverId.set(null);
+        }
+
         this.loadDeliveryData();
         this.loadStockDeductionMode(comp.cmp_uuid);
         this.loadDrivers(comp.cmp_uuid);
-      }
+      });
     });
   }
 
   public ngOnInit(): void {
-    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
-    if (cmpUuid) {
-      this.loadStockDeductionMode(cmpUuid);
-      this.loadDrivers(cmpUuid);
-    }
-    this.loadDeliveryData();
     this.detectDriverLocation(true);
   }
 
@@ -469,6 +481,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               lng: (ord as any).customer?.cus_lng ? Number((ord as any).customer.cus_lng) : null,
               detailSummary: summaryParts.join(', ') || 'Sin detalle de ítems',
               notes: ord.ord_notes || '',
+              customerNotes: (ord as any).customer?.cus_notes || null,
               total: Number(ord.ord_totalamount) || 0,
               status: this._mapToDeliveryStatus(ord.ord_status as OrderStatus),
               hasCredit: Boolean((ord as any).customer?.cus_hascredit),
