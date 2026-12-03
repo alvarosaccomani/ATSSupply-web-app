@@ -1,1 +1,33 @@
-<p>pwa-update-banner works!</p>
+@if (isVisible()) {
+  <aside class="pwa-update-banner" role="status" aria-live="polite">
+    <div class="pwa-update-banner__body">
+      <div class="pwa-update-banner__icon" aria-hidden="true">
+        <i class="bi bi-arrow-repeat" [class.spin-icon]="isUpdating()"></i>
+      </div>
+      <div class="pwa-update-banner__content">
+        <p class="pwa-update-banner__title">Nueva versión disponible</p>
+        <p class="pwa-update-banner__description">
+          Actualiza para obtener las últimas mejoras.
+        </p>
+      </div>
+    </div>
+    <div class="pwa-update-banner__actions">
+      <button
+        type="button"
+        class="btn btn-sm pwa-update-banner__btn-secondary"
+        [disabled]="isUpdating()"
+        (click)="onDismiss()"
+      >
+        Más tarde
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm pwa-update-banner__btn-primary"
+        [disabled]="isUpdating()"
+        (click)="onApplyUpdate()"
+      >
+        {{ isUpdating() ? 'Actualizando...' : 'Actualizar ahora' }}
+      </button>
+    </div>
+  </aside>
+}
