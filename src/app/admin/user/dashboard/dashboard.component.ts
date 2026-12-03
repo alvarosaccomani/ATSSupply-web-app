@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { forkJoin, of } from 'rxjs';
@@ -65,7 +65,7 @@ export interface DashboardShortcutItem {
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
-export class DashboardComponent implements OnInit {
+export class DashboardComponent {
   private readonly _companyContext = inject(CompanyContextService);
   private readonly _authService = inject(AuthService);
   private readonly _productService = inject(ProductService);
@@ -364,18 +364,12 @@ export class DashboardComponent implements OnInit {
       this._authService.currentUser();
 
       if (comp?.cmp_uuid) {
-        this.loadDashboardData();
-        this.loadMenuShortcuts(comp.cmp_uuid);
+        untracked(() => {
+          this.loadDashboardData();
+          this.loadMenuShortcuts(comp.cmp_uuid);
+        });
       }
     });
-  }
-
-  public ngOnInit(): void {
-    this.loadDashboardData();
-    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
-    if (cmpUuid) {
-      this.loadMenuShortcuts(cmpUuid);
-    }
   }
 
   private loadMenuShortcuts(cmpUuid: string): void {
