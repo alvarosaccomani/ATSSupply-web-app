@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
@@ -8,6 +8,50 @@ import {
   CustomerSingleResultInterface
 } from '@interfaces/customer';
 
+export interface SearchableCustomerFields {
+  name?: string | null;
+  address?: string | null;
+  contactName?: string | null;
+  phone?: string | null;
+}
+
+/**
+ * Normaliza texto eliminando diacríticos/acentos y pasando a minúsculas.
+ */
+export function normalizeSearchText(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Verifica si un cliente coincide con todos los tokens de búsqueda
+ * evaluando en simultáneo nombre, dirección, contacto y teléfono (sin acentos).
+ */
+export function matchesCustomerSearch(
+  customer: SearchableCustomerFields,
+  query: string
+): boolean {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) return true;
+
+  const tokens = normalizedQuery.split(' ').filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const haystack = [
+    normalizeSearchText(customer.name),
+    normalizeSearchText(customer.address),
+    normalizeSearchText(customer.contactName),
+    normalizeSearchText(customer.phone)
+  ];
+
+  return tokens.every((token) => haystack.some((field) => field.includes(token)));
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -15,7 +59,7 @@ export class CustomerService {
   constructor(private readonly _http: HttpClient) {}
 
   /**
-   * Obtiene la lista de clientes paginada para una compañía con soporte de filtros.
+   * Obtiene la lista de clientes para una compañía con soporte de búsqueda multi-campo (?search=) y paginación.
    */
   public getCustomers(
     cmp_uuid: string,
@@ -24,23 +68,21 @@ export class CustomerService {
     perPage?: number
   ): Observable<CustomerResultsInterface> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
-    let url = `${environment.apiUrl}customers/${cmp_uuid}`;
-    if (filter) {
-      url += `/${encodeURIComponent(filter)}`;
-      if (page !== undefined) {
-        url += `/${page}`;
-        if (perPage !== undefined) {
-          url += `/${perPage}`;
-        }
-      }
-    } else if (page !== undefined) {
-      url += `/all/${page}`;
-      if (perPage !== undefined) {
-        url += `/${perPage}`;
-      }
+    const url = `${environment.apiUrl}customers/${cmp_uuid}`;
+
+    let params = new HttpParams();
+    const trimmedFilter = filter?.trim();
+    if (trimmedFilter && trimmedFilter.toLowerCase() !== 'all') {
+      params = params.set('search', trimmedFilter);
+    }
+    if (page !== undefined) {
+      params = params.set('page', String(page));
+    }
+    if (perPage !== undefined) {
+      params = params.set('perPage', String(perPage));
     }
 
-    return this._http.get<CustomerResultsInterface>(url, { headers });
+    return this._http.get<CustomerResultsInterface>(url, { headers, params });
   }
 
   /**
