@@ -48,3 +48,20 @@ export interface OrderCreateInput {
     ordd_subtotal?: number;
   }[];
 }
+
+export interface OrderUpdateInput {
+  cus_uuid?: string;
+  usr_uuid_driver?: string | null;
+  ord_scheduleddate?: string | null;
+  ord_deliverydate?: Date | string | null;
+  ord_status?: OrderStatus | string;
+  ord_requiresinvoice?: boolean;
+  ord_notes?: string | null;
+  change_reason?: string | null;
+  details?: {
+    prd_uuid: string;
+    ordd_quantity: number;
+    ordd_unitprice?: number;
+    ordd_subtotal?: number;
+  }[];
+}
