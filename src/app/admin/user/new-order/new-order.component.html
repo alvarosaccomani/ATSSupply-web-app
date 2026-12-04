@@ -351,7 +351,7 @@
           <span class="fw-bold">{{ totalBags() }} bolsas</span>
         </div>
         <div class="d-flex justify-content-between align-items-center">
-          <span class="fw-bold">TOTAL A COBRAR:</span>
+          <span class="fw-bold">{{ isSeller() ? 'TOTAL DEL PEDIDO:' : 'TOTAL A COBRAR:' }}</span>
           <span class="fw-bold fs-3 text-primary">{{ formatMoney(totalAmount()) }}</span>
         </div>
       </div>
