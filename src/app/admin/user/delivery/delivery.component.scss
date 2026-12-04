@@ -29,3 +29,9 @@
     font-size: 0.65rem;
   }
 }
+
+.bulk-assign-bar {
+  position: sticky;
+  top: 60px;
+  z-index: 15;
+}

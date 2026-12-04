@@ -16,6 +16,21 @@
           </span>
         }
       </div>
+      <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+        <span
+          class="badge border fw-semibold"
+          style="font-size: 0.65rem;"
+          [ngClass]="
+            driverAssignmentMode() === 'DRIVER_SELF_CLAIM'
+              ? 'bg-info-subtle text-info-emphasis border-info-subtle'
+              : driverAssignmentMode() === 'BOTH'
+                ? 'bg-primary-subtle text-primary border-primary-subtle'
+                : 'bg-light text-secondary'
+          "
+        >
+          <i class="bi bi-person-gear me-1"></i>{{ driverAssignmentModeLabel() }}
+        </span>
+      </div>
       <p class="text-muted small mb-2">
         Total consolidado de bolsas a estibar en el vehículo según paradas pendientes.
       </p>
@@ -200,6 +215,27 @@
         }
       </div>
 
+      @if (isDriver() && canDriverSelfClaim()) {
+        <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Pedidos del chofer">
+          <button
+            type="button"
+            class="btn fw-semibold"
+            [ngClass]="driverTab() === 'MY_ORDERS' ? 'btn-primary' : 'btn-outline-primary'"
+            (click)="setDriverTab('MY_ORDERS')"
+          >
+            <i class="bi bi-truck me-1"></i>Mis Pedidos ({{ myAssignedOrdersCount() }})
+          </button>
+          <button
+            type="button"
+            class="btn fw-semibold"
+            [ngClass]="driverTab() === 'UNASSIGNED' ? 'btn-primary' : 'btn-outline-primary'"
+            (click)="setDriverTab('UNASSIGNED')"
+          >
+            <i class="bi bi-inbox me-1"></i>Disponibles ({{ unassignedOrdersCount() }})
+          </button>
+        </div>
+      }
+
       <div class="d-flex align-items-center gap-2">
         <!-- Botón GPS / Enfoque Chofer -->
         <button
@@ -380,17 +416,99 @@
     }
 
     @if (activeDeliveryView() === 'LIST' || activeDeliveryView() === 'SPLIT') {
+      <!-- Controles de Selección y Asignación Masiva (Admin / Dueño) -->
+      @if (canAdminAssign() && pendingDeliveries().length > 0) {
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-1">
+          <div class="d-flex align-items-center gap-2 small">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary py-0 px-2"
+              style="font-size: 0.74rem;"
+              [disabled]="allVisiblePendingSelected()"
+              (click)="selectAllVisibleOrders()"
+            >
+              <i class="bi bi-check2-square me-1"></i>Seleccionar todos visibles
+            </button>
+            @if (selectedOrderIds().size > 0) {
+              <button
+                type="button"
+                class="btn btn-sm btn-link text-decoration-none text-muted p-0"
+                style="font-size: 0.74rem;"
+                (click)="clearOrderSelection()"
+              >
+                Limpiar ({{ selectedOrderIds().size }})
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (canAdminAssign() && selectedOrderIds().size > 0) {
+        <div class="bulk-assign-bar ats-card p-2 px-3 mb-3 border-primary bg-primary-subtle d-flex flex-wrap align-items-center justify-content-between gap-2 shadow-sm">
+          <div class="d-flex align-items-center gap-2 small fw-semibold text-primary">
+            <i class="bi bi-check2-all fs-5"></i>
+            <span>{{ selectedOrderIds().size }} pedido(s) seleccionado(s)</span>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <select
+              class="form-select form-select-sm fw-semibold"
+              style="width: auto; min-width: 170px;"
+              [value]="bulkDriverId()"
+              [disabled]="isBulkAssigning()"
+              (change)="onBulkDriverChange($event)"
+              aria-label="Chofer para asignación masiva"
+            >
+              <option value="">Sin asignar</option>
+              @for (d of drivers(); track d.id) {
+                <option [value]="d.id">{{ d.name }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary fw-semibold d-inline-flex align-items-center gap-1"
+              [disabled]="isBulkAssigning()"
+              (click)="applyBulkDriverAssignment()"
+            >
+              @if (isBulkAssigning()) {
+                <span class="spinner-border spinner-border-sm" role="status"></span>
+                <span>Asignando...</span>
+              } @else {
+                <i class="bi bi-person-check-fill"></i>
+                <span>Asignar ({{ selectedOrderIds().size }})</span>
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary"
+              [disabled]="isBulkAssigning()"
+              (click)="clearOrderSelection()"
+            >
+              Limpiar
+            </button>
+          </div>
+        </div>
+      }
+
       <div class="d-flex flex-column gap-3">
         @for (order of pendingDeliveries(); track order.id; let i = $index) {
           <div
             class="ats-card delivery-card p-3 p-lg-4"
-            [class.border-primary]="selectedOrderForMap() === order.id"
+            [class.border-primary]="selectedOrderForMap() === order.id || isOrderSelected(order.id)"
             [class.closest-delivery-card]="closestPendingDelivery()?.order?.id === order.id"
-            [style.border-width.px]="selectedOrderForMap() === order.id ? 2 : 1"
+            [style.border-width.px]="selectedOrderForMap() === order.id || isOrderSelected(order.id) ? 2 : 1"
           >
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-2 mb-2">
               <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
+                  @if (canAdminAssign()) {
+                    <input
+                      type="checkbox"
+                      class="form-check-input mt-0"
+                      [checked]="isOrderSelected(order.id)"
+                      (change)="toggleOrderSelection(order.id)"
+                      [attr.aria-label]="'Seleccionar pedido ' + order.orderNumber"
+                    />
+                  }
                   <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" style="font-size: 0.72rem;">
                     #{{ i + 1 }}
                   </span>
@@ -502,7 +620,7 @@
               }
             </div>
 
-            @if (!isDriver() && drivers().length > 0) {
+            @if (canAdminAssign()) {
               <div class="d-inline-flex align-items-center gap-1">
                 <span class="text-muted" style="font-size: 0.72rem;">Asignar a:</span>
                 <select
@@ -517,59 +635,98 @@
                   }
                 </select>
               </div>
+            } @else if (isDriver() && canDriverSelfClaim() && order.driverUuid === currentUserUuid()) {
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm py-0 px-2 d-inline-flex align-items-center gap-1"
+                style="font-size: 0.74rem; height: 26px;"
+                [disabled]="isOrderReleasing(order.id)"
+                (click)="onReleaseOrder(order.id)"
+                title="Liberar este pedido para que quede disponible"
+              >
+                @if (isOrderReleasing(order.id)) {
+                  <span class="spinner-border spinner-border-sm" role="status"></span>
+                } @else {
+                  <i class="bi bi-box-arrow-left"></i>
+                }
+                <span>Soltar</span>
+              </button>
             }
           </div>
 
           <!-- Botones de Acción Rápida para el Chofer / Repartidor -->
           <div class="d-flex flex-wrap gap-2 pt-2 border-top">
-            <button
-              type="button"
-              class="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center gap-1 py-2 px-3"
-              title="Modificar bolsas, reprogramar fecha o cobrar"
-              (click)="openEditOrderModal(order)"
-            >
-              <i class="bi bi-pencil-square"></i>
-              <span class="fw-semibold">Modificar</span>
-            </button>
-
-            @if (order.hasCredit) {
-              <!-- Cliente con Cuenta Corriente: Solo botón Entregado -->
+            @if (isDriver() && canDriverSelfClaim() && !order.driverUuid) {
               <button
                 type="button"
                 class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-2 shadow-sm py-2"
-                (click)="markDeliveryStatus(order.id, 'CUENTA CORRIENTE')"
+                [disabled]="isOrderClaiming(order.id)"
+                (click)="onClaimOrder(order.id)"
               >
-                <i class="bi bi-check2-circle fs-5"></i>
-                <span class="fw-bold fs-6">Entregado</span>
-                <span class="badge bg-white text-primary rounded-pill small ms-1" style="font-size: 0.65rem;">Cta. Cte.</span>
+                @if (isOrderClaiming(order.id)) {
+                  <span class="spinner-border spinner-border-sm" role="status"></span>
+                  <span class="fw-semibold">Tomando pedido...</span>
+                } @else {
+                  <i class="bi bi-hand-index-thumb-fill fs-5"></i>
+                  <span class="fw-bold">Tomar pedido</span>
+                }
               </button>
             } @else {
-              <!-- Cliente sin Cuenta Corriente: Opciones de cobranza en mano -->
               <button
                 type="button"
-                class="btn btn-success btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
-                (click)="markDeliveryStatus(order.id, 'PAGADO')"
+                class="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center gap-1 py-2 px-3"
+                title="Modificar bolsas, reprogramar fecha o cobrar"
+                (click)="openEditOrderModal(order)"
               >
-                <i class="bi bi-cash-stack fs-5"></i>
-                <span class="fw-semibold">Cobrado / Pagado</span>
+                <i class="bi bi-pencil-square"></i>
+                <span class="fw-semibold">Modificar</span>
               </button>
 
-              <button
-                type="button"
-                class="btn btn-warning btn-sm text-dark flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
-                (click)="markDeliveryStatus(order.id, 'ENTREGADO DEBE')"
-              >
-                <i class="bi bi-clock-history fs-5"></i>
-                <span class="fw-semibold">Entregado (Debe)</span>
-              </button>
+              @if (order.hasCredit) {
+                <!-- Cliente con Cuenta Corriente: Solo botón Entregado -->
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-2 shadow-sm py-2"
+                  (click)="markDeliveryStatus(order.id, 'CUENTA CORRIENTE')"
+                >
+                  <i class="bi bi-check2-circle fs-5"></i>
+                  <span class="fw-bold fs-6">Entregado</span>
+                  <span class="badge bg-white text-primary rounded-pill small ms-1" style="font-size: 0.65rem;">Cta. Cte.</span>
+                </button>
+              } @else {
+                <!-- Cliente sin Cuenta Corriente: Opciones de cobranza en mano -->
+                <button
+                  type="button"
+                  class="btn btn-success btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                  (click)="markDeliveryStatus(order.id, 'PAGADO')"
+                >
+                  <i class="bi bi-cash-stack fs-5"></i>
+                  <span class="fw-semibold">Cobrado / Pagado</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-warning btn-sm text-dark flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                  (click)="markDeliveryStatus(order.id, 'ENTREGADO DEBE')"
+                >
+                  <i class="bi bi-clock-history fs-5"></i>
+                  <span class="fw-semibold">Entregado (Debe)</span>
+                </button>
+              }
             }
           </div>
         </div>
       } @empty {
         <div class="ats-card p-5 text-center text-muted">
-          <i class="bi bi-check-all fs-1 text-success d-block mb-2"></i>
-          <h6 class="fw-bold text-dark">¡Hoja de ruta completada!</h6>
-          <p class="small mb-0">No quedan paradas pendientes en la jornada actual.</p>
+          @if (isDriver() && canDriverSelfClaim() && driverTab() === 'UNASSIGNED') {
+            <i class="bi bi-inbox fs-1 text-secondary d-block mb-2"></i>
+            <h6 class="fw-bold text-dark">No hay pedidos disponibles</h6>
+            <p class="small mb-0">Todos los pedidos pendientes para esta fecha ya tienen chofer asignado.</p>
+          } @else {
+            <i class="bi bi-check-all fs-1 text-success d-block mb-2"></i>
+            <h6 class="fw-bold text-dark">¡Hoja de ruta completada!</h6>
+            <p class="small mb-0">No quedan paradas pendientes en la jornada actual.</p>
+          }
         </div>
       }
     </div>

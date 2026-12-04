@@ -17,7 +17,7 @@ import { UserRolesCompanyService } from '@services/user-roles-company';
 import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
 import { MapComponent, MapMarker } from '@components/map/map';
-import { OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
+import { DriverAssignmentMode, OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
 import { CustomerStreetSide } from '@interfaces/customer';
 
 export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE' | 'CUENTA CORRIENTE';
@@ -127,6 +127,37 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   // Modo de descuento de stock de la empresa ('ON_DELIVERY' | 'ON_TRUCK_LOAD')
   readonly stockDeductionMode = signal<'ON_DELIVERY' | 'ON_TRUCK_LOAD'>('ON_DELIVERY');
 
+  // Configurable per-company driver assignment mode
+  readonly driverAssignmentMode = signal<DriverAssignmentMode>('ADMIN_ONLY');
+  readonly canDriverSelfClaim = computed<boolean>(
+    () =>
+      this.driverAssignmentMode() === 'DRIVER_SELF_CLAIM' ||
+      this.driverAssignmentMode() === 'BOTH'
+  );
+  readonly canAdminAssign = computed<boolean>(
+    () => !this.isDriver() && this.drivers().length > 0
+  );
+  readonly driverAssignmentModeLabel = computed<string>(() => {
+    switch (this.driverAssignmentMode()) {
+      case 'DRIVER_SELF_CLAIM':
+        return 'Auto-asignación habilitada';
+      case 'BOTH':
+        return 'Modo mixto';
+      default:
+        return 'Solo administración';
+    }
+  });
+
+  // Driver self-claim tab and per-order action loading states
+  readonly driverTab = signal<'MY_ORDERS' | 'UNASSIGNED'>('MY_ORDERS');
+  readonly claimingOrderIds = signal<Set<string>>(new Set());
+  readonly releasingOrderIds = signal<Set<string>>(new Set());
+
+  // Admin bulk driver assignment state
+  readonly selectedOrderIds = signal<Set<string>>(new Set());
+  readonly bulkDriverId = signal<string>('');
+  readonly isBulkAssigning = signal<boolean>(false);
+
   // Estado de despacho del camión en el día
   readonly isTruckDispatched = signal<boolean>(false);
 
@@ -172,6 +203,10 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     return `${user.usr_name} ${user.usr_surname || ''}`.trim();
   });
 
+  readonly currentUserUuid = computed<string | null>(
+    () => this._authService.currentUser()?.usr_uuid || null
+  );
+
   // Filtro por fecha programada de reparto (por defecto Hoy, ocultando futuros para no mezclar carga)
   readonly selectedDeliveryDate = signal<string>(getLocalDateYmd());
   readonly includeFutureScheduled = signal<boolean>(false);
@@ -184,24 +219,44 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     ).length;
   });
 
-  // Pedidos visibles según fecha de reparto y chofer seleccionado
-  readonly visibleOrders = computed<DeliveryOrderItem[]>(() => {
+  // Base orders matching the active delivery date filter
+  readonly dateFilteredOrders = computed<DeliveryOrderItem[]>(() => {
     const targetDate = this.selectedDeliveryDate();
     const showFuture = this.includeFutureScheduled();
-    const list = this.orders().filter((o) => {
+    return this.orders().filter((o) => {
       if (showFuture) return true;
       if (o.scheduledDate === targetDate) return true;
       // Mostrar pendientes atrasados de días anteriores para que no se pierdan
       if (o.status === 'PENDIENTE DE ENTREGA' && o.scheduledDate < targetDate) return true;
       return false;
     });
+  });
+
+  readonly myAssignedOrdersCount = computed<number>(() => {
+    const myId = this.currentUserUuid();
+    if (!myId) return 0;
+    return this.dateFilteredOrders().filter((o) => o.driverUuid === myId).length;
+  });
+
+  readonly unassignedOrdersCount = computed<number>(() =>
+    this.dateFilteredOrders().filter(
+      (o) => !o.driverUuid && o.status === 'PENDIENTE DE ENTREGA'
+    ).length
+  );
+
+  // Pedidos visibles según fecha de reparto y chofer seleccionado
+  readonly visibleOrders = computed<DeliveryOrderItem[]>(() => {
+    const list = this.dateFilteredOrders();
     const selDriver = this.selectedDriverId();
     const totalDrivers = this.drivers().length;
 
-    // Si el usuario logueado es un chofer, solo ve sus pedidos asignados
+    // Si el usuario logueado es un chofer
     if (this.isDriver()) {
-      const myId = this._authService.currentUser()?.usr_uuid;
+      const myId = this.currentUserUuid();
       if (!myId) return list;
+      if (this.canDriverSelfClaim() && this.driverTab() === 'UNASSIGNED') {
+        return list.filter((o) => !o.driverUuid && o.status === 'PENDIENTE DE ENTREGA');
+      }
       return list.filter((o) => o.driverUuid === myId);
     }
 
@@ -229,6 +284,12 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   readonly pendingDeliveries = computed<DeliveryOrderItem[]>(() =>
     this.visibleOrders().filter((o) => o.status === 'PENDIENTE DE ENTREGA')
   );
+
+  readonly allVisiblePendingSelected = computed<boolean>(() => {
+    const pending = this.pendingDeliveries();
+    const selected = this.selectedOrderIds();
+    return pending.length > 0 && pending.every((o) => selected.has(o.id));
+  });
 
   readonly completedDeliveries = computed<DeliveryOrderItem[]>(() =>
     this.visibleOrders().filter((o) => o.status !== 'PENDIENTE DE ENTREGA')
@@ -444,8 +505,11 @@ export class DeliveryComponent implements OnInit, OnDestroy {
           this.selectedDriverId.set(null);
         }
 
+        this.driverTab.set('MY_ORDERS');
+        this.selectedOrderIds.set(new Set());
         this.loadDeliveryData();
         this.loadStockDeductionMode(comp.cmp_uuid);
+        this.loadDriverAssignmentMode(comp.cmp_uuid);
         this.loadDrivers(comp.cmp_uuid);
       });
     });
@@ -518,6 +582,28 @@ export class DeliveryComponent implements OnInit, OnDestroy {
         }
       },
       error: () => this.stockDeductionMode.set('ON_DELIVERY'),
+    });
+  }
+
+  public loadDriverAssignmentMode(cmp_uuid: string): void {
+    this._companySettingsService.getCompanySettings(cmp_uuid, 'DRIVER_ASSIGNMENT_MODE').subscribe({
+      next: (res) => {
+        const setting = (res.data || []).find((s) => s.cmps_key === 'DRIVER_ASSIGNMENT_MODE');
+        const value = setting?.cmps_value;
+        if (value === 'DRIVER_SELF_CLAIM' || value === 'BOTH' || value === 'ADMIN_ONLY') {
+          this.driverAssignmentMode.set(value);
+          if (value === 'ADMIN_ONLY') {
+            this.driverTab.set('MY_ORDERS');
+          }
+        } else {
+          this.driverAssignmentMode.set('ADMIN_ONLY');
+          this.driverTab.set('MY_ORDERS');
+        }
+      },
+      error: () => {
+        this.driverAssignmentMode.set('ADMIN_ONLY');
+        this.driverTab.set('MY_ORDERS');
+      }
     });
   }
 
@@ -600,6 +686,18 @@ export class DeliveryComponent implements OnInit, OnDestroy {
           });
 
           this.orders.set(mappedOrders);
+          const pendingIds = new Set(
+            mappedOrders
+              .filter((o) => o.status === 'PENDIENTE DE ENTREGA')
+              .map((o) => o.id)
+          );
+          this.selectedOrderIds.update((prev) => {
+            const next = new Set<string>();
+            prev.forEach((id) => {
+              if (pendingIds.has(id)) next.add(id);
+            });
+            return next;
+          });
           this.isRouteOptimized.set(false);
           this.routeOptimizationStats.set(null);
           this._originalOrdersBackup = [];
@@ -743,6 +841,167 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.errorMessage.set(err?.error?.message || 'Error al asignar chofer al pedido.');
+      }
+    });
+  }
+
+  public setDriverTab(tab: 'MY_ORDERS' | 'UNASSIGNED'): void {
+    this.driverTab.set(tab);
+    this.errorMessage.set(null);
+  }
+
+  public isOrderClaiming(orderId: string): boolean {
+    return this.claimingOrderIds().has(orderId);
+  }
+
+  public isOrderReleasing(orderId: string): boolean {
+    return this.releasingOrderIds().has(orderId);
+  }
+
+  public onClaimOrder(orderId: string): void {
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const myId = this.currentUserUuid();
+    if (!cmp_uuid || !myId || this.isOrderClaiming(orderId)) return;
+
+    this.errorMessage.set(null);
+    this.claimingOrderIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(orderId);
+      return next;
+    });
+
+    this._orderService.claimOrder(cmp_uuid, orderId).subscribe({
+      next: () => {
+        this.claimingOrderIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(orderId);
+          return next;
+        });
+        const myName = this.currentDriverName();
+        this.orders.update((list) =>
+          list.map((o) =>
+            o.id === orderId ? { ...o, driverUuid: myId, driverName: myName } : o
+          )
+        );
+        this._showSuccessFeedback('ONLINE', 'Pedido tomado y asignado a su hoja de ruta.');
+      },
+      error: (err) => {
+        this.claimingOrderIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(orderId);
+          return next;
+        });
+        if (err?.status === 409) {
+          this.errorMessage.set('Este pedido ya fue tomado por otro chofer');
+          this.loadDeliveryData();
+        } else {
+          this.errorMessage.set(
+            err?.error?.message || err?.error?.error || 'No se pudo tomar el pedido.'
+          );
+        }
+      }
+    });
+  }
+
+  public onReleaseOrder(orderId: string): void {
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    if (!cmp_uuid || this.isOrderReleasing(orderId)) return;
+
+    this.errorMessage.set(null);
+    this.releasingOrderIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(orderId);
+      return next;
+    });
+
+    this._orderService.releaseOrder(cmp_uuid, orderId).subscribe({
+      next: () => {
+        this.releasingOrderIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(orderId);
+          return next;
+        });
+        this.orders.update((list) =>
+          list.map((o) =>
+            o.id === orderId ? { ...o, driverUuid: null, driverName: null } : o
+          )
+        );
+        this._showSuccessFeedback('ONLINE', 'Pedido liberado y devuelto a disponibles.');
+      },
+      error: (err) => {
+        this.releasingOrderIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(orderId);
+          return next;
+        });
+        this.errorMessage.set(
+          err?.error?.message || err?.error?.error || 'No se pudo soltar el pedido.'
+        );
+      }
+    });
+  }
+
+  public isOrderSelected(orderId: string): boolean {
+    return this.selectedOrderIds().has(orderId);
+  }
+
+  public toggleOrderSelection(orderId: string): void {
+    this.selectedOrderIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) {
+        next.delete(orderId);
+      } else {
+        next.add(orderId);
+      }
+      return next;
+    });
+  }
+
+  public selectAllVisibleOrders(): void {
+    const visibleIds = this.pendingDeliveries().map((o) => o.id);
+    this.selectedOrderIds.set(new Set(visibleIds));
+  }
+
+  public clearOrderSelection(): void {
+    this.selectedOrderIds.set(new Set());
+  }
+
+  public onBulkDriverChange(event: Event): void {
+    this.bulkDriverId.set((event.target as HTMLSelectElement).value);
+  }
+
+  public applyBulkDriverAssignment(): void {
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const ids = Array.from(this.selectedOrderIds());
+    if (!cmp_uuid || ids.length === 0 || this.isBulkAssigning()) return;
+
+    const targetDriverId = this.bulkDriverId() || null;
+    this.isBulkAssigning.set(true);
+    this.errorMessage.set(null);
+
+    this._orderService.assignDriverToOrders(cmp_uuid, ids, targetDriverId).subscribe({
+      next: () => {
+        const driverName = targetDriverId
+          ? this.drivers().find((d) => d.id === targetDriverId)?.name || null
+          : null;
+        const idSet = new Set(ids);
+        this.orders.update((list) =>
+          list.map((o) =>
+            idSet.has(o.id) ? { ...o, driverUuid: targetDriverId, driverName } : o
+          )
+        );
+        this.selectedOrderIds.set(new Set());
+        this.isBulkAssigning.set(false);
+        const msg = targetDriverId
+          ? `Chofer asignado a ${ids.length} pedido(s) con éxito.`
+          : `Se quitó la asignación de chofer en ${ids.length} pedido(s).`;
+        this._showSuccessFeedback('ONLINE', msg);
+      },
+      error: (err) => {
+        this.isBulkAssigning.set(false);
+        this.errorMessage.set(
+          err?.error?.message || err?.error?.error || 'Error al asignar chofer a los pedidos seleccionados.'
+        );
       }
     });
   }
