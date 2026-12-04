@@ -21,6 +21,7 @@ export interface OrderInterface {
   ord_status: OrderStatus | string;
   ord_totalamount: number;
   ord_paidamount?: number;
+  ord_requiresinvoice?: boolean;
   ord_notes?: string | null;
   ord_createdat?: Date | string;
   ord_updatedat?: Date | string;
@@ -38,6 +39,7 @@ export interface OrderCreateInput {
   ord_scheduleddate?: string | null;
   ord_deliverydate?: Date | string | null;
   ord_status?: OrderStatus | string;
+  ord_requiresinvoice?: boolean;
   ord_notes?: string | null;
   details: {
     prd_uuid: string;
