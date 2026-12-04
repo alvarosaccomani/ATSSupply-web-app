@@ -185,6 +185,36 @@ export class OrderService {
   }
 
   /**
+   * Allows the authenticated driver to claim an unassigned order.
+   */
+  public claimOrder(
+    cmp_uuid: string,
+    ord_uuid: string
+  ): Observable<OrderSingleResultInterface> {
+    const headers = new HttpHeaders().set('content-type', 'application/json');
+    return this._http.put<OrderSingleResultInterface>(
+      `${environment.apiUrl}order/${cmp_uuid}/${ord_uuid}/claim`,
+      {},
+      { headers }
+    );
+  }
+
+  /**
+   * Allows the authenticated driver to release an assigned order.
+   */
+  public releaseOrder(
+    cmp_uuid: string,
+    ord_uuid: string
+  ): Observable<OrderSingleResultInterface> {
+    const headers = new HttpHeaders().set('content-type', 'application/json');
+    return this._http.put<OrderSingleResultInterface>(
+      `${environment.apiUrl}order/${cmp_uuid}/${ord_uuid}/release`,
+      {},
+      { headers }
+    );
+  }
+
+  /**
    * Elimina un pedido no entregado.
    */
   public deleteOrder(cmp_uuid: string, ord_uuid: string): Observable<any> {
