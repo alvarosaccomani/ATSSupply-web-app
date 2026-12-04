@@ -157,6 +157,11 @@
                 <span class="badge bg-dark text-white me-1" style="font-size: 0.68rem;">
                   {{ formatOrderNum(ord) }}
                 </span>
+                @if (ord.ord_requiresinvoice || ord.customer?.cus_requiresinvoice) {
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle me-1" style="font-size: 0.62rem;">
+                    <i class="bi bi-file-earmark-text-fill me-1"></i>Factura
+                  </span>
+                }
                 <strong class="small text-dark">{{ ord.customer?.cus_name || 'Cliente' }}</strong>
               </div>
               <span class="badge rounded-pill" style="font-size: 0.65rem;" [ngClass]="getStatusBadgeClass(ord.ord_status)">
