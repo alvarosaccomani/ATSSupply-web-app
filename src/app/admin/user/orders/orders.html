@@ -527,23 +527,38 @@
                 @for (entry of orderHistory(); track entry.ordh_uuid) {
                   <div class="timeline-item">
                     <!-- Nodo Circular con Icono -->
-                    <div class="timeline-dot" [ngClass]="getStatusDotClass(entry.ordh_newstatus)" [title]="getStatusLabel(entry.ordh_newstatus)">
-                      <i class="bi" [ngClass]="getStatusIcon(entry.ordh_newstatus)"></i>
-                    </div>
+                    @if (entry.ordh_previousstatus && entry.ordh_previousstatus === entry.ordh_newstatus) {
+                      <div class="timeline-dot bg-info text-white" title="Modificación / Reprogramación">
+                        <i class="bi bi-pencil-square"></i>
+                      </div>
+                    } @else {
+                      <div class="timeline-dot" [ngClass]="getStatusDotClass(entry.ordh_newstatus)" [title]="getStatusLabel(entry.ordh_newstatus)">
+                        <i class="bi" [ngClass]="getStatusIcon(entry.ordh_newstatus)"></i>
+                      </div>
+                    }
 
                     <!-- Tarjeta del Evento -->
                     <div class="timeline-card">
                       <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
                         <div class="d-flex align-items-center gap-1 flex-wrap">
-                          @if (entry.ordh_previousstatus) {
-                            <span class="badge bg-white text-secondary border border-light-subtle py-1" style="font-size: 0.72rem;">
-                              {{ getStatusLabel(entry.ordh_previousstatus) }}
+                          @if (entry.ordh_previousstatus && entry.ordh_previousstatus === entry.ordh_newstatus) {
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle py-1" style="font-size: 0.72rem;">
+                              <i class="bi bi-pencil-square me-1"></i>Modificación / Reprogramación
                             </span>
-                            <i class="bi bi-arrow-right text-muted small px-1"></i>
+                            <span [class]="getStatusBadgeClass(entry.ordh_newstatus)" style="font-size: 0.72rem;">
+                              {{ getStatusLabel(entry.ordh_newstatus) }}
+                            </span>
+                          } @else {
+                            @if (entry.ordh_previousstatus) {
+                              <span class="badge bg-white text-secondary border border-light-subtle py-1" style="font-size: 0.72rem;">
+                                {{ getStatusLabel(entry.ordh_previousstatus) }}
+                              </span>
+                              <i class="bi bi-arrow-right text-muted small px-1"></i>
+                            }
+                            <span [class]="getStatusBadgeClass(entry.ordh_newstatus)" style="font-size: 0.75rem;">
+                              {{ getStatusLabel(entry.ordh_newstatus) }}
+                            </span>
                           }
-                          <span [class]="getStatusBadgeClass(entry.ordh_newstatus)" style="font-size: 0.75rem;">
-                            {{ getStatusLabel(entry.ordh_newstatus) }}
-                          </span>
                         </div>
 
                         <span class="badge bg-white text-muted border border-light-subtle py-1 px-2 font-monospace" style="font-size: 0.72rem;">
