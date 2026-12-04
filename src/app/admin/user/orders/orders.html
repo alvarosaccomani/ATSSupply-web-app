@@ -203,36 +203,58 @@
       </div>
     </div>
 
-    <!-- Filtro rápido de Facturación -->
-    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
-      <span class="small text-muted fw-semibold me-1">Facturación:</span>
-      <button
-        type="button"
-        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
-        style="font-size: 0.75rem; height: 26px;"
-        [ngClass]="invoiceFilter() === 'ALL' ? 'btn-dark' : 'btn-outline-secondary'"
-        (click)="invoiceFilter.set('ALL'); onFilterChange()"
-      >
-        Todos
-      </button>
-      <button
-        type="button"
-        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
-        style="font-size: 0.75rem; height: 26px;"
-        [ngClass]="invoiceFilter() === 'WITH_INVOICE' ? 'btn-warning text-dark' : 'btn-outline-warning'"
-        (click)="invoiceFilter.set('WITH_INVOICE'); onFilterChange()"
-      >
-        <i class="bi bi-file-earmark-text-fill me-1"></i>Con Factura ({{ invoiceOrdersCount() }})
-      </button>
-      <button
-        type="button"
-        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
-        style="font-size: 0.75rem; height: 26px;"
-        [ngClass]="invoiceFilter() === 'WITHOUT_INVOICE' ? 'btn-secondary' : 'btn-outline-secondary'"
-        (click)="invoiceFilter.set('WITHOUT_INVOICE'); onFilterChange()"
-      >
-        Sin Factura
-      </button>
+    <!-- Filtro rápido de Facturación y Chofer -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="small text-muted fw-semibold me-1">Facturación:</span>
+        <button
+          type="button"
+          class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+          style="font-size: 0.75rem; height: 26px;"
+          [ngClass]="invoiceFilter() === 'ALL' ? 'btn-dark' : 'btn-outline-secondary'"
+          (click)="invoiceFilter.set('ALL'); onFilterChange()"
+        >
+          Todos
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+          style="font-size: 0.75rem; height: 26px;"
+          [ngClass]="invoiceFilter() === 'WITH_INVOICE' ? 'btn-warning text-dark' : 'btn-outline-warning'"
+          (click)="invoiceFilter.set('WITH_INVOICE'); onFilterChange()"
+        >
+          <i class="bi bi-file-earmark-text-fill me-1"></i>Con Factura ({{ invoiceOrdersCount() }})
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+          style="font-size: 0.75rem; height: 26px;"
+          [ngClass]="invoiceFilter() === 'WITHOUT_INVOICE' ? 'btn-secondary' : 'btn-outline-secondary'"
+          (click)="invoiceFilter.set('WITHOUT_INVOICE'); onFilterChange()"
+        >
+          Sin Factura
+        </button>
+      </div>
+
+      <!-- Filtro por Chofer -->
+      <div class="d-flex align-items-center gap-2">
+        <label for="ordersDriverFilter" class="small text-muted fw-semibold mb-0 text-nowrap">
+          <i class="bi bi-truck me-1 text-primary"></i>Chofer:
+        </label>
+        <select
+          id="ordersDriverFilter"
+          class="form-select form-select-sm"
+          style="min-width: 175px;"
+          [ngModel]="selectedDriverUuid()"
+          (ngModelChange)="selectedDriverUuid.set($event); onFilterChange()"
+        >
+          <option value="">Todos los choferes</option>
+          <option value="UNASSIGNED">Sin asignar</option>
+          @for (driver of drivers(); track driver.id) {
+            <option [value]="driver.id">{{ driver.name }}</option>
+          }
+        </select>
+      </div>
     </div>
   </div>
 
@@ -252,6 +274,7 @@
             <th class="ps-3 py-3">N° Pedido</th>
             <th>Entrega Prog. / Toma</th>
             <th>Cliente y Destino</th>
+            <th>Chofer</th>
             <th class="text-center">Bultos</th>
             <th class="text-end">Total</th>
             <th class="text-center">Estado</th>
@@ -261,14 +284,14 @@
         <tbody class="border-top-0">
           @if (isLoading()) {
             <tr>
-              <td colspan="7" class="text-center py-5 text-muted">
+              <td colspan="8" class="text-center py-5 text-muted">
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                 <span>Cargando pedidos de la empresa...</span>
               </td>
             </tr>
           } @else if (filteredOrders().length === 0) {
             <tr>
-              <td colspan="7" class="text-center py-5 text-muted">
+              <td colspan="8" class="text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary opacity-50"></i>
                 <div class="fw-semibold">No se encontraron pedidos con los filtros aplicados</div>
                 <small>Probá limpiando los filtros o registrá un nuevo pedido en el POS.</small>
@@ -321,6 +344,19 @@
                   <small class="text-muted d-block text-truncate" style="max-width: 220px;" [title]="getCustomerAddress(ord)">
                     <i class="bi bi-geo-alt me-1"></i>{{ getCustomerAddress(ord) }}
                   </small>
+                </td>
+
+                <!-- Chofer Asignado -->
+                <td>
+                  @if (ord.usr_uuid_driver) {
+                    <span class="badge bg-light text-dark border fw-semibold" style="font-size: 0.72rem;">
+                      <i class="bi bi-truck text-primary me-1"></i>{{ getDriverName(ord) }}
+                    </span>
+                  } @else {
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal" style="font-size: 0.72rem;">
+                      Sin asignar
+                    </span>
+                  }
                 </td>
 
                 <!-- Bultos -->
@@ -428,6 +464,18 @@
               <label class="text-muted small text-uppercase fw-semibold" style="font-size: 0.68rem;">Cliente</label>
               <div class="fw-bold text-dark">{{ getCustomerName(order) }}</div>
               <div class="text-muted small"><i class="bi bi-geo-alt me-1"></i>{{ getCustomerAddress(order) }}</div>
+              <div class="mt-2">
+                <span class="text-muted small me-1">Chofer:</span>
+                @if (order.usr_uuid_driver) {
+                  <span class="badge bg-white text-dark border fw-semibold" style="font-size: 0.72rem;">
+                    <i class="bi bi-truck text-primary me-1"></i>{{ getDriverName(order) }}
+                  </span>
+                } @else {
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal" style="font-size: 0.72rem;">
+                    Sin asignar
+                  </span>
+                }
+              </div>
             </div>
             <div class="col-md-3">
               <label class="text-muted small text-uppercase fw-semibold" style="font-size: 0.68rem;">Estado Actual</label>

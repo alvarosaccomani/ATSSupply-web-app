@@ -14,6 +14,7 @@ import {
 import { CustomerService } from '@services/customers';
 import { ProductService } from '@services/products';
 import { OrderHistoryService } from '@services/order-history';
+import { UserRolesCompanyService } from '@services/user-roles-company';
 import { OrdersCalendar } from '@components/orders-calendar/orders-calendar';
 import { OrderInterface, OrderStatus } from '@interfaces/order';
 import { CustomerInterface } from '@interfaces/customer';
@@ -33,6 +34,7 @@ export class Orders implements OnInit {
   private readonly _customerService = inject(CustomerService);
   private readonly _productService = inject(ProductService);
   private readonly _orderHistoryService = inject(OrderHistoryService);
+  private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
   private readonly _router = inject(Router);
 
   // Empresa activa
@@ -48,6 +50,7 @@ export class Orders implements OnInit {
   readonly rawOrders = signal<OrderInterface[]>([]);
   readonly customers = signal<CustomerInterface[]>([]);
   readonly products = signal<ProductInterface[]>([]);
+  readonly drivers = signal<{ id: string; name: string }[]>([]);
 
   // Historial de cambios de estado del pedido seleccionado
   readonly orderHistory = signal<OrderHistoryInterface[]>([]);
@@ -59,6 +62,7 @@ export class Orders implements OnInit {
   // Filtros reactivos
   readonly selectedStatus = signal<string>('');
   readonly selectedCustomerUuid = signal<string>('');
+  readonly selectedDriverUuid = signal<string>('');
   readonly invoiceFilter = signal<'ALL' | 'WITH_INVOICE' | 'WITHOUT_INVOICE'>('ALL');
   readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
   readonly startDate = signal<string>('');
@@ -79,6 +83,7 @@ export class Orders implements OnInit {
     const list = this.rawOrders();
     const status = this.selectedStatus();
     const cusUuid = this.selectedCustomerUuid();
+    const driverUuid = this.selectedDriverUuid();
     const invoiceMode = this.invoiceFilter();
     const query = this.searchQuery().trim().toLowerCase();
     const dateField = this.dateFilterField();
@@ -91,6 +96,13 @@ export class Orders implements OnInit {
 
       // Filtro por Cliente
       if (cusUuid && ord.cus_uuid !== cusUuid) return false;
+
+      // Filtro por Chofer
+      if (driverUuid === 'UNASSIGNED') {
+        if (ord.usr_uuid_driver) return false;
+      } else if (driverUuid) {
+        if (ord.usr_uuid_driver !== driverUuid) return false;
+      }
 
       // Filtro por Facturación
       const requiresInv = Boolean(ord.ord_requiresinvoice || ord.customer?.cus_requiresinvoice);
@@ -119,13 +131,15 @@ export class Orders implements OnInit {
         const uuid = (ord.ord_uuid || '').toLowerCase();
         const orderNum = formatOrderNumber(ord).toLowerCase();
         const rawNum = ord.ord_number != null ? String(ord.ord_number) : '';
+        const driverName = this.getDriverName(ord).toLowerCase();
         const matches =
           cusName.includes(query) ||
           cusAddress.includes(query) ||
           notes.includes(query) ||
           uuid.includes(query) ||
           orderNum.includes(query) ||
-          rawNum.includes(query.replace(/^#/, ''));
+          rawNum.includes(query.replace(/^#/, '')) ||
+          driverName.includes(query);
         if (!matches) return false;
       }
 
@@ -193,14 +207,60 @@ export class Orders implements OnInit {
       error: (err) => console.warn('Aviso: no se pudieron cargar productos:', err)
     });
 
-    // 3. Cargar pedidos
+    // 3. Cargar choferes de la empresa
+    this.loadDrivers(cmp.cmp_uuid);
+
+    // 4. Cargar pedidos
     this.fetchOrders(cmp.cmp_uuid);
+  }
+
+  public loadDrivers(cmpUuid: string): void {
+    this._userRolesCompanyService.getUserRolesCompany(cmpUuid).subscribe({
+      next: (res) => {
+        const driverMap = new Map<string, string>();
+        if (res?.data && Array.isArray(res.data)) {
+          res.data.forEach((urc: any) => {
+            const roleName = (urc.rol_name || urc.rol?.rol_name || '').toLowerCase();
+            const isDriverRole =
+              roleName.includes('chofer') ||
+              roleName.includes('repartidor') ||
+              roleName.includes('driver') ||
+              roleName.includes('logistica') ||
+              roleName.includes('entrega');
+
+            if (isDriverRole && urc.usr_uuid) {
+              const name = urc.usr
+                ? `${urc.usr.usr_name} ${urc.usr.usr_surname || ''}`.trim()
+                : urc.usr_name || 'Chofer';
+              driverMap.set(urc.usr_uuid, name);
+            }
+          });
+        }
+
+        // Include any drivers already referenced on loaded orders
+        this.rawOrders().forEach((ord) => {
+          if (ord.usr_uuid_driver && !driverMap.has(ord.usr_uuid_driver)) {
+            const drv = ord.driver;
+            const name = drv?.usr_name
+              ? `${drv.usr_name} ${drv.usr_surname || drv.usr_lastname || ''}`.trim()
+              : 'Chofer';
+            driverMap.set(ord.usr_uuid_driver, name);
+          }
+        });
+
+        this.drivers.set(Array.from(driverMap.entries()).map(([id, name]) => ({ id, name })));
+      },
+      error: (err) => console.warn('Aviso: no se pudieron cargar choferes:', err)
+    });
   }
 
   public fetchOrders(cmpUuid: string): void {
     const filters: OrderFilters = {};
     if (this.selectedStatus()) filters.status = this.selectedStatus();
     if (this.selectedCustomerUuid()) filters.cus_uuid = this.selectedCustomerUuid();
+    if (this.selectedDriverUuid() && this.selectedDriverUuid() !== 'UNASSIGNED') {
+      filters.usr_uuid_driver = this.selectedDriverUuid();
+    }
     if (this.invoiceFilter() === 'WITH_INVOICE') filters.requiresInvoice = true;
     if (this.invoiceFilter() === 'WITHOUT_INVOICE') filters.requiresInvoice = false;
     if (this.startDate() || this.endDate()) {
@@ -239,6 +299,7 @@ export class Orders implements OnInit {
   public resetFilters(): void {
     this.selectedStatus.set('');
     this.selectedCustomerUuid.set('');
+    this.selectedDriverUuid.set('');
     this.invoiceFilter.set('ALL');
     this.startDate.set('');
     this.endDate.set('');
@@ -405,6 +466,17 @@ export class Orders implements OnInit {
     if (rawCus?.cus_address) return rawCus.cus_address;
     const found = this.customers().find((c) => c.cus_uuid === order.cus_uuid);
     return found?.cus_address || 'Sin dirección';
+  }
+
+  public getDriverName(order: OrderInterface): string {
+    if (order.driver?.usr_name) {
+      return `${order.driver.usr_name} ${order.driver.usr_surname || order.driver.usr_lastname || ''}`.trim();
+    }
+    if (order.usr_uuid_driver) {
+      const found = this.drivers().find((d) => d.id === order.usr_uuid_driver);
+      return found ? found.name : 'Chofer asignado';
+    }
+    return 'Sin asignar';
   }
 
   public getOrderTotalUnits(order: OrderInterface): number {
