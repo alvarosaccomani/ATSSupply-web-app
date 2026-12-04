@@ -522,6 +522,16 @@
 
           <!-- Botones de Acción Rápida para el Chofer / Repartidor -->
           <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center gap-1 py-2 px-3"
+              title="Modificar bolsas, reprogramar fecha o cobrar"
+              (click)="openEditOrderModal(order)"
+            >
+              <i class="bi bi-pencil-square"></i>
+              <span class="fw-semibold">Modificar</span>
+            </button>
+
             @if (order.hasCredit) {
               <!-- Cliente con Cuenta Corriente: Solo botón Entregado -->
               <button
@@ -656,6 +666,267 @@
               <span>Confirmar Cierre y Reingreso</span>
             }
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL MODIFICAR BOLSAS / REPROGRAMAR FECHA / COBRAR EN ENTREGA -->
+@if (isEditModalOpen() && editingOrder(); as editOrder) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header border-bottom py-3">
+          <div>
+            <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
+              <i class="bi bi-pencil-square text-primary"></i>
+              <span>Modificar / Cobrar Pedido</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
+                {{ editOrder.orderNumber }}
+              </span>
+            </h5>
+            <small class="text-muted">{{ editOrder.customerName }} · {{ editOrder.address }}</small>
+          </div>
+          <button
+            type="button"
+            class="btn-close"
+            (click)="closeEditOrderModal()"
+            [disabled]="isSavingEdit()"
+          ></button>
+        </div>
+
+        <div class="modal-body p-4">
+          @if (editErrorMessage()) {
+            <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+              <i class="bi bi-exclamation-triangle-fill"></i>
+              <span>{{ editErrorMessage() }}</span>
+            </div>
+          }
+
+          <!-- Sección 1: Cantidades de Bolsas -->
+          <div class="mb-4">
+            <label class="form-label fw-bold text-dark small text-uppercase mb-2">
+              <i class="bi bi-box-seam text-primary me-1"></i>Detalle de Bolsas
+            </label>
+
+            <div class="list-group mb-2">
+              @for (item of editDraftItems(); track item.productId) {
+                <div class="list-group-item py-2 px-3">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="me-auto">
+                      <div class="fw-semibold text-dark small">{{ item.productName }}</div>
+                      <small class="text-muted">Precio unitario: {{ formatMoney(item.unitPrice) }}</small>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-1">
+                      <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm px-2 py-1"
+                        (click)="adjustEditItemQty(item.productId, -1)"
+                        [disabled]="isSavingEdit() || item.qty <= 1"
+                      >
+                        <i class="bi bi-dash"></i>
+                      </button>
+
+                      <input
+                        type="number"
+                        min="0"
+                        class="form-control form-control-sm text-center fw-bold"
+                        style="width: 68px;"
+                        [value]="item.qty"
+                        (input)="onEditItemQtyInput(item.productId, $event)"
+                        [disabled]="isSavingEdit()"
+                      />
+
+                      <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm px-2 py-1"
+                        (click)="adjustEditItemQty(item.productId, 1)"
+                        [disabled]="isSavingEdit()"
+                      >
+                        <i class="bi bi-plus"></i>
+                      </button>
+                    </div>
+
+                    <div class="text-end" style="min-width: 90px;">
+                      <span class="fw-bold text-dark small">{{ formatMoney(item.qty * item.unitPrice) }}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger btn-sm px-2 py-1"
+                      title="Quitar producto"
+                      (click)="removeEditItem(item.productId)"
+                      [disabled]="isSavingEdit()"
+                    >
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </div>
+                </div>
+              } @empty {
+                <div class="list-group-item text-center text-muted small py-3">
+                  Sin productos en el pedido. Agregue al menos uno desde el selector inferior.
+                </div>
+              }
+            </div>
+
+            <!-- Agregar otro producto del catálogo -->
+            @if (availableProductsToAdd().length > 0) {
+              <div class="d-flex gap-2 align-items-center mt-2">
+                <select
+                  class="form-select form-select-sm"
+                  [value]="editSelectedProductToAdd()"
+                  (change)="onSelectProductToAdd($event)"
+                  [disabled]="isSavingEdit()"
+                >
+                  <option value="">Agregar otro producto al pedido...</option>
+                  @for (prod of availableProductsToAdd(); track prod.id) {
+                    <option [value]="prod.id">
+                      {{ prod.name }} ({{ formatMoney(resolveProductPriceForOrder(prod)) }})
+                    </option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  class="btn btn-outline-primary btn-sm text-nowrap"
+                  (click)="addProductToEditOrder()"
+                  [disabled]="isSavingEdit() || !editSelectedProductToAdd()"
+                >
+                  <i class="bi bi-plus-circle me-1"></i>Agregar
+                </button>
+              </div>
+            }
+
+            <!-- Resumen de Totales -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 p-3 bg-light rounded-3 border">
+              <div class="small text-muted">
+                Total actualizado:
+                <strong class="text-dark ms-1">{{ editDraftTotalBags() }} bolsas</strong>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                @if (editTotalDiff() !== 0) {
+                  <span
+                    class="badge rounded-pill"
+                    [ngClass]="editTotalDiff() > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'"
+                  >
+                    {{ editTotalDiff() > 0 ? '+' : '-' }}{{ formatMoney(editTotalDiff() > 0 ? editTotalDiff() : -editTotalDiff()) }}
+                  </span>
+                }
+                <span class="fw-bold fs-4 text-primary">{{ formatMoney(editDraftTotal()) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección 2: Reprogramar Fecha de Entrega -->
+          <div class="mb-3">
+            <label class="form-label fw-bold text-dark small text-uppercase mb-2">
+              <i class="bi bi-calendar-event text-primary me-1"></i>Fecha Programada de Entrega
+            </label>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <input
+                type="date"
+                class="form-control form-control-sm"
+                style="max-width: 190px;"
+                [value]="editScheduledDate()"
+                (change)="onEditScheduledDateChange($event)"
+                [disabled]="isSavingEdit()"
+              />
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                (click)="setEditScheduledToday()"
+                [disabled]="isSavingEdit()"
+              >
+                Hoy
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                (click)="setEditScheduledTomorrow()"
+                [disabled]="isSavingEdit()"
+              >
+                Mañana
+              </button>
+            </div>
+          </div>
+
+          <!-- Sección 3: Motivo de Modificación (Auditoría e Histórico) -->
+          <div class="mb-2">
+            <label class="form-label fw-bold text-dark small text-uppercase mb-1">
+              <i class="bi bi-journal-text text-primary me-1"></i>Motivo del Cambio (opcional)
+            </label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="Ej: Cliente agregó 2 bolsas en la entrega / Local cerrado, reprogramado"
+              [value]="editChangeReason()"
+              (input)="onEditChangeReasonInput($event)"
+              [disabled]="isSavingEdit()"
+            />
+            <small class="text-muted">
+              Toda modificación de bolsas, fecha o estado queda registrada en el historial del pedido y el log de auditoría.
+            </small>
+          </div>
+        </div>
+
+        <div class="modal-footer border-top py-2 px-4 bg-light d-flex flex-wrap justify-content-between gap-2">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="closeEditOrderModal()"
+            [disabled]="isSavingEdit()"
+          >
+            Cancelar
+          </button>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+              (click)="submitOrderModification()"
+              [disabled]="isSavingEdit()"
+            >
+              @if (isSavingEdit()) {
+                <span class="spinner-border spinner-border-sm" role="status"></span>
+              } @else {
+                <i class="bi bi-save"></i>
+              }
+              <span>Solo Guardar</span>
+            </button>
+
+            @if (editOrder.hasCredit) {
+              <button
+                type="button"
+                class="btn btn-primary btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm"
+                (click)="submitOrderModification('CUENTA CORRIENTE')"
+                [disabled]="isSavingEdit()"
+              >
+                <i class="bi bi-check2-circle"></i>
+                <span>Guardar y Entregar (Cta. Cte.)</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-warning btn-sm text-dark fw-semibold d-inline-flex align-items-center gap-1 shadow-sm"
+                (click)="submitOrderModification('ENTREGADO DEBE')"
+                [disabled]="isSavingEdit()"
+              >
+                <i class="bi bi-clock-history"></i>
+                <span>Guardar y Entregar (Debe)</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-success btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm"
+                (click)="submitOrderModification('PAGADO')"
+                [disabled]="isSavingEdit()"
+              >
+                <i class="bi bi-cash-stack"></i>
+                <span>Guardar y Cobrar</span>
+              </button>
+            }
+          </div>
         </div>
       </div>
     </div>

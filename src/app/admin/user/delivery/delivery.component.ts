@@ -17,16 +17,30 @@ import { UserRolesCompanyService } from '@services/user-roles-company';
 import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
 import { MapComponent, MapMarker } from '@components/map/map';
-import { OrderInterface, OrderStatus } from '@interfaces/order';
+import { OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
 import { CustomerStreetSide } from '@interfaces/customer';
 
 export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE' | 'CUENTA CORRIENTE';
+
+export interface DeliveryOrderItemLine {
+  productId: string;
+  productName: string;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface DeliveryProductCatalogItem {
+  id: string;
+  name: string;
+  prices: { prct_uuid: string; price: number }[];
+}
 
 export interface DeliveryOrderItem {
   id: string;
   orderNumber: string;
   scheduledDate: string;
   customerName: string;
+  customerPriceTierUuid?: string | null;
   address: string;
   phone?: string;
   lat?: number | null;
@@ -42,7 +56,7 @@ export interface DeliveryOrderItem {
   hasCredit: boolean;
   driverUuid?: string | null;
   driverName?: string | null;
-  items: { productId: string; qty: number }[];
+  items: DeliveryOrderItemLine[];
 }
 
 export interface TruckLoadItem {
@@ -98,8 +112,8 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   private _successTimer: any = null;
   private _fadeTimer: any = null;
 
-  // Catálogo de productos para consolidar la estiba
-  readonly products = signal<{ id: string; name: string }[]>([]);
+  // Catálogo de productos para consolidar la estiba y permitir modificaciones en reparto
+  readonly products = signal<DeliveryProductCatalogItem[]>([]);
 
   // Pedidos asignados a la hoja de ruta
   readonly orders = signal<DeliveryOrderItem[]>([]);
@@ -118,6 +132,34 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
   // Modal para liquidar regreso
   readonly isReconcileModalOpen = signal<boolean>(false);
+
+  // Modal para modificar bolsas, reprogramar fecha y cobrar en reparto
+  readonly isEditModalOpen = signal<boolean>(false);
+  readonly editingOrder = signal<DeliveryOrderItem | null>(null);
+  readonly editDraftItems = signal<DeliveryOrderItemLine[]>([]);
+  readonly editScheduledDate = signal<string>('');
+  readonly editChangeReason = signal<string>('');
+  readonly editSelectedProductToAdd = signal<string>('');
+  readonly editErrorMessage = signal<string | null>(null);
+  readonly isSavingEdit = signal<boolean>(false);
+
+  readonly editDraftTotal = computed<number>(() =>
+    this.editDraftItems().reduce((sum, item) => sum + item.qty * item.unitPrice, 0)
+  );
+
+  readonly editDraftTotalBags = computed<number>(() =>
+    this.editDraftItems().reduce((sum, item) => sum + item.qty, 0)
+  );
+
+  readonly editTotalDiff = computed<number>(() => {
+    const orig = this.editingOrder()?.total ?? 0;
+    return this.editDraftTotal() - orig;
+  });
+
+  readonly availableProductsToAdd = computed<DeliveryProductCatalogItem[]>(() => {
+    const existingIds = new Set(this.editDraftItems().map((item) => item.productId));
+    return this.products().filter((prod) => !existingIds.has(prod.id));
+  });
 
   // Roles del usuario activo
   readonly isDriver = computed<boolean>(() => this._companyContext.isDriver());
@@ -492,11 +534,15 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this._productService.getProducts(cmp_uuid).subscribe({
       next: (res) => {
         if (res?.data && Array.isArray(res.data)) {
-          const prods = res.data
+          const prods: DeliveryProductCatalogItem[] = res.data
             .filter((p) => p.prd_type === 'FINISHED' && p.prd_active !== false)
             .map((p) => ({
               id: p.prd_uuid,
-              name: p.prd_name
+              name: p.prd_name,
+              prices: (p.prices || []).map((pr) => ({
+                prct_uuid: pr.prct_uuid,
+                price: Number(pr.prdprc_price) || 0
+              }))
             }));
           this.products.set(prods);
         }
@@ -528,6 +574,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               orderNumber: formatOrderNumber(ord),
               scheduledDate: extractScheduledDateYmd(ord),
               customerName: (ord as any).customer?.cus_name || 'Cliente sin nombre',
+              customerPriceTierUuid: (ord as any).customer?.prct_uuid || null,
               address: (ord as any).customer?.cus_address || 'Sin dirección',
               phone: (ord as any).customer?.cus_phone || '',
               lat: (ord as any).customer?.cus_lat ? Number((ord as any).customer.cus_lat) : null,
@@ -545,7 +592,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               driverName,
               items: rawDetails.map((d: any) => ({
                 productId: d.prd_uuid,
-                qty: Number(d.ordd_quantity) || 0
+                productName: d.product?.prd_name || 'Bolsa',
+                qty: Number(d.ordd_quantity) || 0,
+                unitPrice: Number(d.ordd_unitprice) || 0
               }))
             };
           });
@@ -737,6 +786,167 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
   public closeReconcileModal(): void {
     this.isReconcileModalOpen.set(false);
+  }
+
+  // Abrir Modal de Modificación / Reprogramación / Cobro en Reparto
+  public openEditOrderModal(order: DeliveryOrderItem): void {
+    this.editingOrder.set(order);
+    this.editDraftItems.set(order.items.map((item) => ({ ...item })));
+    this.editScheduledDate.set(order.scheduledDate || getLocalDateYmd());
+    this.editChangeReason.set('');
+    this.editSelectedProductToAdd.set('');
+    this.editErrorMessage.set(null);
+    this.isEditModalOpen.set(true);
+  }
+
+  public closeEditOrderModal(): void {
+    if (this.isSavingEdit()) return;
+    this.isEditModalOpen.set(false);
+    this.editingOrder.set(null);
+    this.editDraftItems.set([]);
+    this.editChangeReason.set('');
+    this.editSelectedProductToAdd.set('');
+    this.editErrorMessage.set(null);
+  }
+
+  public resolveProductPriceForOrder(prod: DeliveryProductCatalogItem): number {
+    const tierUuid = this.editingOrder()?.customerPriceTierUuid;
+    if (tierUuid) {
+      const matched = prod.prices.find((p) => p.prct_uuid === tierUuid);
+      if (matched) return matched.price;
+    }
+    return prod.prices[0]?.price ?? 0;
+  }
+
+  public adjustEditItemQty(productId: string, delta: number): void {
+    this.editDraftItems.update((items) =>
+      items.map((item) =>
+        item.productId === productId
+          ? { ...item, qty: Math.max(1, item.qty + delta) }
+          : item
+      )
+    );
+    this.editErrorMessage.set(null);
+  }
+
+  public onEditItemQtyInput(productId: string, event: Event): void {
+    const rawVal = Number((event.target as HTMLInputElement).value);
+    const parsedQty = Number.isFinite(rawVal) ? Math.max(0, Math.floor(rawVal)) : 0;
+    this.editDraftItems.update((items) =>
+      items.map((item) =>
+        item.productId === productId ? { ...item, qty: parsedQty } : item
+      )
+    );
+    this.editErrorMessage.set(null);
+  }
+
+  public removeEditItem(productId: string): void {
+    this.editDraftItems.update((items) => items.filter((item) => item.productId !== productId));
+    this.editErrorMessage.set(null);
+  }
+
+  public onSelectProductToAdd(event: Event): void {
+    this.editSelectedProductToAdd.set((event.target as HTMLSelectElement).value);
+  }
+
+  public addProductToEditOrder(): void {
+    const prodId = this.editSelectedProductToAdd();
+    if (!prodId) return;
+
+    const prod = this.products().find((p) => p.id === prodId);
+    if (!prod) return;
+
+    const unitPrice = this.resolveProductPriceForOrder(prod);
+    this.editDraftItems.update((items) => [
+      ...items,
+      {
+        productId: prod.id,
+        productName: prod.name,
+        qty: 1,
+        unitPrice
+      }
+    ]);
+    this.editSelectedProductToAdd.set('');
+    this.editErrorMessage.set(null);
+  }
+
+  public onEditScheduledDateChange(event: Event): void {
+    this.editScheduledDate.set((event.target as HTMLInputElement).value);
+    this.editErrorMessage.set(null);
+  }
+
+  public setEditScheduledToday(): void {
+    this.editScheduledDate.set(getLocalDateYmd());
+    this.editErrorMessage.set(null);
+  }
+
+  public setEditScheduledTomorrow(): void {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const year = tomorrow.getFullYear();
+    const month = String(tomorrow.getMonth() + 1).padStart(2, '0');
+    const day = String(tomorrow.getDate()).padStart(2, '0');
+    this.editScheduledDate.set(`${year}-${month}-${day}`);
+    this.editErrorMessage.set(null);
+  }
+
+  public onEditChangeReasonInput(event: Event): void {
+    this.editChangeReason.set((event.target as HTMLInputElement).value);
+  }
+
+  public submitOrderModification(targetStatus?: DeliveryStatus): void {
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const order = this.editingOrder();
+    if (!cmp_uuid || !order) return;
+
+    if (!this._offlineSync.isOnline()) {
+      this.editErrorMessage.set(
+        'Para modificar bolsas o reprogramar la fecha de entrega se requiere conexión a internet.'
+      );
+      return;
+    }
+
+    const validItems = this.editDraftItems().filter((item) => item.qty > 0);
+    if (validItems.length === 0) {
+      this.editErrorMessage.set('El pedido debe tener al menos 1 producto con cantidad mayor a cero.');
+      return;
+    }
+
+    const payload: OrderUpdateInput = {
+      ord_scheduleddate: this.editScheduledDate() || undefined,
+      change_reason: this.editChangeReason().trim() || undefined,
+      details: validItems.map((item) => ({
+        prd_uuid: item.productId,
+        ordd_quantity: item.qty,
+        ordd_unitprice: item.unitPrice
+      }))
+    };
+
+    if (targetStatus) {
+      payload.ord_status = this._mapToBackendStatus(targetStatus);
+    }
+
+    this.isSavingEdit.set(true);
+    this.editErrorMessage.set(null);
+
+    this._orderService.updateOrder(cmp_uuid, order.id, payload).subscribe({
+      next: () => {
+        this.isSavingEdit.set(false);
+        this.closeEditOrderModal();
+        this.loadDeliveryData();
+
+        const feedbackText = targetStatus
+          ? `Pedido ${order.orderNumber} actualizado y marcado como "${targetStatus}".`
+          : `Cambios del pedido ${order.orderNumber} guardados y registrados en el historial.`;
+        this._showSuccessFeedback('ONLINE', feedbackText);
+      },
+      error: (err) => {
+        this.isSavingEdit.set(false);
+        this.editErrorMessage.set(
+          err?.error?.message || 'No se pudieron guardar los cambios del pedido.'
+        );
+      }
+    });
   }
 
   // Reconciliar y Reingresar Mercadería Sobrante al Regreso
