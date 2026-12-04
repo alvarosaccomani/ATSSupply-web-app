@@ -8,6 +8,17 @@ export type OrderStatus =
   | 'CUENTA_CORRIENTE'
   | 'CANCELADO';
 
+export type DriverAssignmentMode = 'ADMIN_ONLY' | 'DRIVER_SELF_CLAIM' | 'BOTH';
+
+export interface OrderDriverInterface {
+  usr_uuid: string;
+  usr_name?: string;
+  usr_surname?: string;
+  usr_lastname?: string;
+  usr_email?: string;
+  usr_nick?: string;
+}
+
 export interface OrderInterface {
   cmp_uuid: string;
   ord_uuid: string;
@@ -26,6 +37,7 @@ export interface OrderInterface {
   ord_createdat?: Date | string;
   ord_updatedat?: Date | string;
   customer?: CustomerInterface;
+  driver?: OrderDriverInterface | null;
   details?: OrderDetailInterface[];
 }
 
