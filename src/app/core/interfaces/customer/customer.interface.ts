@@ -1,5 +1,7 @@
 import { PriceTierInterface } from '@interfaces/price-tier';
 
+export type CustomerStreetSide = 'IZQUIERDA' | 'DERECHA';
+
 export interface CustomerInterface {
   cmp_uuid: string;
   cus_uuid: string;
@@ -9,6 +11,9 @@ export interface CustomerInterface {
   cus_phone?: string | null;
   cus_contactname?: string | null;
   cus_notes?: string | null;
+  cus_businesshours?: string | null;
+  cus_streetside?: CustomerStreetSide | null;
+  cus_requiresinvoice?: boolean;
   cus_lat?: number | null;
   cus_lng?: number | null;
   cus_hascredit?: boolean;
