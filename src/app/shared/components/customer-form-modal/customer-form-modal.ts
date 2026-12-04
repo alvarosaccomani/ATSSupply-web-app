@@ -14,7 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { CustomerService, normalizeSearchText } from '@services/customers';
 import { CompanyContextService } from '@services/company-context';
 import { GeocodingService } from '@services/geocoding';
-import { CustomerInterface } from '@interfaces/customer';
+import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { MapComponent, MapMarker } from '@components/map/map';
 
@@ -33,6 +33,14 @@ export interface CustomerModalData {
   cus_contactname?: string | null;
   notes?: string | null;
   cus_notes?: string | null;
+  businessHours?: string | null;
+  cus_businesshours?: string | null;
+  streetSide?: CustomerStreetSide | null;
+  cus_streetside?: CustomerStreetSide | null;
+  requiresInvoice?: boolean;
+  cus_requiresinvoice?: boolean;
+  active?: boolean;
+  cus_active?: boolean;
   tier?: CustomerFormTierCode;
   prct_uuid?: string;
   hasCredit?: boolean;
@@ -92,6 +100,10 @@ export class CustomerFormModal implements OnChanges {
   readonly address = signal<string>('');
   readonly phone = signal<string>('');
   readonly notes = signal<string>('');
+  readonly businessHours = signal<string>('');
+  readonly streetSide = signal<string>('');
+  readonly requiresInvoice = signal<boolean>(false);
+  readonly active = signal<boolean>(true);
   readonly tier = signal<string>('C');
   readonly hasCredit = signal<boolean>(false);
   readonly lat = signal<number | null>(null);
@@ -244,6 +256,10 @@ export class CustomerFormModal implements OnChanges {
       this.address.set(this.customer.address || this.customer.cus_address || '');
       this.phone.set(this.customer.phone || this.customer.cus_phone || '');
       this.notes.set(this.customer.notes || this.customer.cus_notes || '');
+      this.businessHours.set(this.customer.businessHours || this.customer.cus_businesshours || '');
+      this.streetSide.set(this.customer.streetSide || this.customer.cus_streetside || '');
+      this.requiresInvoice.set(Boolean(this.customer.requiresInvoice ?? this.customer.cus_requiresinvoice));
+      this.active.set((this.customer.active ?? this.customer.cus_active) !== false);
       this.tier.set(this.customer.tier || 'C');
       this.hasCredit.set(Boolean(this.customer.hasCredit ?? this.customer.cus_hascredit));
       this.lat.set(this.customer.lat ?? this.customer.cus_lat ?? null);
@@ -253,6 +269,10 @@ export class CustomerFormModal implements OnChanges {
       this.address.set('');
       this.phone.set('');
       this.notes.set('');
+      this.businessHours.set('');
+      this.streetSide.set('');
+      this.requiresInvoice.set(false);
+      this.active.set(true);
       this.tier.set('C');
       this.hasCredit.set(false);
       this.lat.set(null);
@@ -346,6 +366,10 @@ export class CustomerFormModal implements OnChanges {
       (t) => t.prct_code?.toUpperCase() === selectedTierCode
     );
 
+    const rawSide = this.streetSide().trim().toUpperCase();
+    const normalizedSide: CustomerStreetSide | null =
+      rawSide === 'IZQUIERDA' || rawSide === 'DERECHA' ? rawSide : null;
+
     const payload: Partial<CustomerInterface> = {
       cmp_uuid,
       prct_uuid: matchingTier?.prct_uuid,
@@ -353,10 +377,13 @@ export class CustomerFormModal implements OnChanges {
       cus_address: address,
       cus_phone: this.phone().trim(),
       cus_notes: this.notes().trim() || null,
+      cus_businesshours: this.businessHours().trim() || null,
+      cus_streetside: normalizedSide,
+      cus_requiresinvoice: this.requiresInvoice(),
       cus_lat: this.lat(),
       cus_lng: this.lng(),
       cus_hascredit: this.isOwner() ? this.hasCredit() : false,
-      cus_active: true
+      cus_active: this.isEditing() ? this.active() : true
     };
 
     const customerId = this.customer?.id || this.customer?.cus_uuid;

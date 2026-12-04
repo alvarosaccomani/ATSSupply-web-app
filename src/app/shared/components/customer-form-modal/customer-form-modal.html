@@ -230,6 +230,40 @@
             ></textarea>
           </div>
 
+          <div class="row g-2 mb-3">
+            <div class="col-12 col-sm-7">
+              <label for="modalCusHours" class="form-label small fw-semibold">
+                <i class="bi bi-clock text-primary me-1"></i>Horario de Atención
+              </label>
+              <input
+                type="text"
+                id="modalCusHours"
+                class="form-control"
+                maxlength="120"
+                placeholder="Ej: Lun a Sáb 08:00-13:00 / 17:00-21:00"
+                [ngModel]="businessHours()"
+                (ngModelChange)="businessHours.set($event)"
+                [disabled]="isSaving()"
+              />
+            </div>
+            <div class="col-12 col-sm-5">
+              <label for="modalCusStreetSide" class="form-label small fw-semibold">
+                <i class="bi bi-signpost-split text-secondary me-1"></i>Mano / Vereda
+              </label>
+              <select
+                id="modalCusStreetSide"
+                class="form-select"
+                [ngModel]="streetSide()"
+                (ngModelChange)="streetSide.set($event)"
+                [disabled]="isSaving()"
+              >
+                <option value="">Sin definir</option>
+                <option value="IZQUIERDA">Vereda Izquierda</option>
+                <option value="DERECHA">Vereda Derecha</option>
+              </select>
+            </div>
+          </div>
+
           <div class="mb-3">
             <label for="modalCusTier" class="form-label small fw-semibold">Categoría / Lista de Precios</label>
             <select
@@ -250,6 +284,52 @@
               }
             </select>
           </div>
+
+          <!-- Requiere Factura -->
+          <div class="p-3 bg-light rounded-3 mb-2 border">
+            <div class="form-check form-switch d-flex justify-content-between align-items-center ps-0 mb-0">
+              <label class="form-check-label small fw-semibold text-dark cursor-pointer mb-0" for="cusRequiresInvoiceSwitch">
+                <i class="bi bi-file-earmark-text text-warning me-2 fs-5 align-middle"></i>
+                Requiere Factura
+                <div class="text-muted fw-normal" style="font-size: 0.72rem;">
+                  Marca automáticamente sus pedidos para emitir comprobante fiscal.
+                </div>
+              </label>
+              <input
+                class="form-check-input ms-3 fs-5"
+                type="checkbox"
+                role="switch"
+                id="cusRequiresInvoiceSwitch"
+                [checked]="requiresInvoice()"
+                (change)="requiresInvoice.set(!requiresInvoice())"
+                [disabled]="isSaving()"
+              />
+            </div>
+          </div>
+
+          <!-- Estado Activo / Inactivo (visible al editar) -->
+          @if (isEditing()) {
+            <div class="p-3 bg-light rounded-3 mb-2 border">
+              <div class="form-check form-switch d-flex justify-content-between align-items-center ps-0 mb-0">
+                <label class="form-check-label small fw-semibold text-dark cursor-pointer mb-0" for="cusActiveSwitch">
+                  <i class="bi bi-person-check-fill text-success me-2 fs-5 align-middle"></i>
+                  Cliente Activo
+                  <div class="text-muted fw-normal" style="font-size: 0.72rem;">
+                    Desactivar oculta al cliente en nuevos pedidos conservando su historial.
+                  </div>
+                </label>
+                <input
+                  class="form-check-input ms-3 fs-5"
+                  type="checkbox"
+                  role="switch"
+                  id="cusActiveSwitch"
+                  [checked]="active()"
+                  (change)="active.set(!active())"
+                  [disabled]="isSaving()"
+                />
+              </div>
+            </div>
+          }
 
           <!-- Cuenta Corriente Habilitada (Solo para Dueño / OWNER) -->
           @if (isOwner()) {
