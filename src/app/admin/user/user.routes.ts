@@ -47,6 +47,10 @@ export const USER_ROUTES: Routes = [
         loadComponent: () => import('./stock-movements/stock-movements').then((m) => m.StockMovements)
       },
       {
+        path: 'audit-logs',
+        loadComponent: () => import('./audit-logs/audit-logs').then((m) => m.AuditLogs)
+      },
+      {
         path: 'team',
         loadComponent: () => import('./team/team').then((m) => m.Team)
       },
