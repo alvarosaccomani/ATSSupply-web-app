@@ -20,6 +20,7 @@ export interface OrderFilters {
   scheduledDate?: string;
   scheduledFrom?: string;
   scheduledTo?: string;
+  requiresInvoice?: boolean;
   page?: number;
   perPage?: number;
 }
@@ -114,6 +115,9 @@ export class OrderService {
       if (filters.scheduledDate) params = params.set('scheduledDate', filters.scheduledDate);
       if (filters.scheduledFrom) params = params.set('scheduledFrom', filters.scheduledFrom);
       if (filters.scheduledTo) params = params.set('scheduledTo', filters.scheduledTo);
+      if (filters.requiresInvoice !== undefined) {
+        params = params.set('requiresInvoice', String(filters.requiresInvoice));
+      }
       if (filters.page) params = params.set('page', filters.page.toString());
       if (filters.perPage) params = params.set('perPage', filters.perPage.toString());
     }
