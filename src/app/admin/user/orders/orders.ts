@@ -59,6 +59,7 @@ export class Orders implements OnInit {
   // Filtros reactivos
   readonly selectedStatus = signal<string>('');
   readonly selectedCustomerUuid = signal<string>('');
+  readonly invoiceFilter = signal<'ALL' | 'WITH_INVOICE' | 'WITHOUT_INVOICE'>('ALL');
   readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
   readonly startDate = signal<string>('');
   readonly endDate = signal<string>('');
@@ -78,6 +79,7 @@ export class Orders implements OnInit {
     const list = this.rawOrders();
     const status = this.selectedStatus();
     const cusUuid = this.selectedCustomerUuid();
+    const invoiceMode = this.invoiceFilter();
     const query = this.searchQuery().trim().toLowerCase();
     const dateField = this.dateFilterField();
     const start = this.startDate();
@@ -89,6 +91,11 @@ export class Orders implements OnInit {
 
       // Filtro por Cliente
       if (cusUuid && ord.cus_uuid !== cusUuid) return false;
+
+      // Filtro por Facturación
+      const requiresInv = Boolean(ord.ord_requiresinvoice || ord.customer?.cus_requiresinvoice);
+      if (invoiceMode === 'WITH_INVOICE' && !requiresInv) return false;
+      if (invoiceMode === 'WITHOUT_INVOICE' && requiresInv) return false;
 
       // Filtro por Fecha (Entrega Programada o Toma de Pedido)
       if (start || end) {
@@ -151,6 +158,12 @@ export class Orders implements OnInit {
       .reduce((sum, o) => sum + this.getOrderTotalUnits(o), 0);
   });
 
+  readonly invoiceOrdersCount = computed<number>(() => {
+    return this.rawOrders().filter(
+      (o) => o.ord_status !== 'CANCELADO' && Boolean(o.ord_requiresinvoice || o.customer?.cus_requiresinvoice)
+    ).length;
+  });
+
   public ngOnInit(): void {
     this.loadData();
   }
@@ -188,6 +201,8 @@ export class Orders implements OnInit {
     const filters: OrderFilters = {};
     if (this.selectedStatus()) filters.status = this.selectedStatus();
     if (this.selectedCustomerUuid()) filters.cus_uuid = this.selectedCustomerUuid();
+    if (this.invoiceFilter() === 'WITH_INVOICE') filters.requiresInvoice = true;
+    if (this.invoiceFilter() === 'WITHOUT_INVOICE') filters.requiresInvoice = false;
     if (this.startDate() || this.endDate()) {
       filters.dateField = this.dateFilterField();
       if (this.startDate()) filters.startDate = this.startDate();
@@ -224,10 +239,16 @@ export class Orders implements OnInit {
   public resetFilters(): void {
     this.selectedStatus.set('');
     this.selectedCustomerUuid.set('');
+    this.invoiceFilter.set('ALL');
     this.startDate.set('');
     this.endDate.set('');
     this.searchQuery.set('');
     this.onFilterChange();
+  }
+
+  public orderRequiresInvoice(order?: OrderInterface | null): boolean {
+    if (!order) return false;
+    return Boolean(order.ord_requiresinvoice || order.customer?.cus_requiresinvoice);
   }
 
   public openDetailModal(order: OrderInterface): void {

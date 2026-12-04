@@ -202,6 +202,38 @@
         </button>
       </div>
     </div>
+
+    <!-- Filtro rápido de Facturación -->
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+      <span class="small text-muted fw-semibold me-1">Facturación:</span>
+      <button
+        type="button"
+        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+        style="font-size: 0.75rem; height: 26px;"
+        [ngClass]="invoiceFilter() === 'ALL' ? 'btn-dark' : 'btn-outline-secondary'"
+        (click)="invoiceFilter.set('ALL'); onFilterChange()"
+      >
+        Todos
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+        style="font-size: 0.75rem; height: 26px;"
+        [ngClass]="invoiceFilter() === 'WITH_INVOICE' ? 'btn-warning text-dark' : 'btn-outline-warning'"
+        (click)="invoiceFilter.set('WITH_INVOICE'); onFilterChange()"
+      >
+        <i class="bi bi-file-earmark-text-fill me-1"></i>Con Factura ({{ invoiceOrdersCount() }})
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+        style="font-size: 0.75rem; height: 26px;"
+        [ngClass]="invoiceFilter() === 'WITHOUT_INVOICE' ? 'btn-secondary' : 'btn-outline-secondary'"
+        (click)="invoiceFilter.set('WITHOUT_INVOICE'); onFilterChange()"
+      >
+        Sin Factura
+      </button>
+    </div>
   </div>
 
   <!-- VISTA CALENDARIO DE ENTREGAS PROGRAMADAS -->
@@ -247,9 +279,20 @@
               <tr>
                 <!-- N° de Pedido -->
                 <td class="ps-3">
-                  <span class="font-monospace fw-bold text-dark small">
-                    {{ formatOrderNum(ord) }}
-                  </span>
+                  <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <span class="font-monospace fw-bold text-dark small">
+                      {{ formatOrderNum(ord) }}
+                    </span>
+                    @if (orderRequiresInvoice(ord)) {
+                      <span
+                        class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+                        style="font-size: 0.62rem;"
+                        title="Requiere Factura"
+                      >
+                        <i class="bi bi-file-earmark-text-fill me-1"></i>Factura
+                      </span>
+                    }
+                  </div>
                 </td>
 
                 <!-- Fecha Programada y Toma -->
@@ -360,6 +403,11 @@
             <h5 class="modal-title fw-bold text-dark fs-6 d-flex align-items-center gap-2 mb-0">
               <i class="bi bi-receipt text-primary"></i>
               Pedido {{ formatOrderNum(order) }}
+              @if (orderRequiresInvoice(order)) {
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">
+                  <i class="bi bi-file-earmark-text-fill me-1"></i>Requiere Factura
+                </span>
+              }
             </h5>
             <small class="text-muted">
               Entrega programada: <strong class="text-dark">{{ formatScheduledDate(order) }}</strong>
