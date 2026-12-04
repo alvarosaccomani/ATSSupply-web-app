@@ -2,6 +2,7 @@ import { Injectable, OnDestroy, signal } from '@angular/core';
 
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 export const PWA_UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+export const PWA_WAITING_CONFIRMATION_MS = 400;
 export const PWA_BANNER_DISMISSED_STORAGE_KEY = 'ats_pwa_update_banner_dismissed';
 
 const RELOAD_FALLBACK_TIMEOUT_MS = 4000;
@@ -30,6 +31,7 @@ export class PwaService implements OnDestroy {
   private _controllerChangeBound = false;
   private _lastUpdateCheckAt = Number.NEGATIVE_INFINITY;
   private _updateCheckIntervalId: ReturnType<typeof setInterval> | null = null;
+  private _pendingUpdateConfirmationTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private _reloadFallbackTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   private readonly _onBeforeInstallPrompt = (e: Event): void => {
@@ -90,6 +92,7 @@ export class PwaService implements OnDestroy {
     }
 
     this._detachWaitingWorkerListener();
+    this._clearPendingUpdateConfirmationTimeout();
     this._clearReloadFallbackTimeout();
   }
 
@@ -175,6 +178,7 @@ export class PwaService implements OnDestroy {
       return;
     }
 
+    this._clearPendingUpdateConfirmationTimeout();
     this._detachWaitingWorkerListener();
     this._waitingWorker = worker;
     this._lastNotifiedWorker = worker;
@@ -206,6 +210,13 @@ export class PwaService implements OnDestroy {
     this.hasUpdate.set(true);
   }
 
+  private _clearPendingUpdateConfirmationTimeout(): void {
+    if (this._pendingUpdateConfirmationTimeoutId !== null) {
+      clearTimeout(this._pendingUpdateConfirmationTimeoutId);
+      this._pendingUpdateConfirmationTimeoutId = null;
+    }
+  }
+
   private _clearReloadFallbackTimeout(): void {
     if (this._reloadFallbackTimeoutId !== null) {
       clearTimeout(this._reloadFallbackTimeoutId);
@@ -225,6 +236,7 @@ export class PwaService implements OnDestroy {
       if (this._isDestroyed) return;
 
       this._registration = registration;
+      this._lastUpdateCheckAt = Date.now();
 
       // Check if there is an update already waiting from a previous navigation
       if (registration.waiting) {
@@ -240,7 +252,17 @@ export class PwaService implements OnDestroy {
               navigator.serviceWorker.controller &&
               registration.waiting === newWorker
             ) {
-              this._markUpdateAvailable(newWorker, { resetDismissal: true });
+              this._clearPendingUpdateConfirmationTimeout();
+              this._pendingUpdateConfirmationTimeoutId = setTimeout(() => {
+                this._pendingUpdateConfirmationTimeoutId = null;
+                if (
+                  !this._isDestroyed &&
+                  newWorker.state === 'installed' &&
+                  this._registration?.waiting === newWorker
+                ) {
+                  this._markUpdateAvailable(newWorker, { resetDismissal: true });
+                }
+              }, PWA_WAITING_CONFIRMATION_MS);
             }
           });
         }
@@ -311,6 +333,7 @@ export class PwaService implements OnDestroy {
     const worker = this._waitingWorker ?? this._registration?.waiting ?? null;
     if (!worker) return;
 
+    this._clearPendingUpdateConfirmationTimeout();
     this._clearDismissedInSession();
 
     if (worker.state === 'activated') {
