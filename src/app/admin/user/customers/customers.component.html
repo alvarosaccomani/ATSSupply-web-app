@@ -437,6 +437,9 @@
                     <th class="text-end text-success">Haber (-)</th>
                     <th class="text-end fw-bold">Saldo</th>
                     <th>Notas</th>
+                    @if (isOwner()) {
+                      <th class="text-center">Acciones</th>
+                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -480,10 +483,29 @@
                       <td class="text-muted small" style="max-width: 180px;">
                         {{ m.cusm_notes || '-' }}
                       </td>
+                      @if (isOwner()) {
+                        <td class="text-center">
+                          @if (canDeleteCustomerMovement(m)) {
+                            <button
+                              type="button"
+                              class="btn btn-outline-danger btn-sm py-0 px-2"
+                              title="Eliminar movimiento"
+                              (click)="openDeleteCustomerMovementModal(m)"
+                            >
+                              <i class="bi bi-trash"></i>
+                            </button>
+                          } @else {
+                            <span
+                              class="text-muted small"
+                              title="Los movimientos automáticos generados por pedidos deben gestionarse desde el pedido"
+                            >—</span>
+                          }
+                        </td>
+                      }
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="7" class="text-center text-muted py-4">
+                      <td [attr.colspan]="isOwner() ? 8 : 7" class="text-center text-muted py-4">
                         <i class="bi bi-receipt fs-3 d-block mb-1 text-muted"></i>
                         No hay movimientos registrados en la cuenta corriente de este cliente.
                       </td>
@@ -503,6 +525,109 @@
             (click)="closeStatementModal()"
           >
             Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modal Confirmación Eliminación de Movimiento de Cuenta Corriente -->
+@if (customerMovementToDelete(); as delMov) {
+  <div class="modal-backdrop fade show" style="z-index: 1058;"></div>
+  <div class="modal fade show d-block" style="z-index: 1060;" tabindex="-1" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-danger-subtle border-bottom">
+          <h5 class="modal-title fw-bold text-danger fs-6 d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            Eliminar Movimiento de Cuenta Corriente
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Cerrar"
+            [disabled]="isDeletingCustomerMovement()"
+            (click)="closeDeleteCustomerMovementModal()"
+          ></button>
+        </div>
+
+        <div class="modal-body p-4">
+          @if (deleteMovementError()) {
+            <div class="alert alert-danger py-2 small mb-3">
+              <i class="bi bi-exclamation-octagon-fill me-1"></i>
+              {{ deleteMovementError() }}
+            </div>
+          }
+
+          <div class="card bg-light border-0 p-3 mb-3 small">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span [class]="getMovementBadgeClass(delMov.cusm_type)">
+                {{ getMovementTypeLabel(delMov.cusm_type) }}
+              </span>
+              <span class="text-muted">{{ delMov.cusm_createdat | date:'dd/MM/yyyy HH:mm' }}</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="text-muted">Monto:</span>
+              <strong [class]="isDebitMovement(delMov.cusm_type) ? 'text-danger' : 'text-success'">
+                ${{ delMov.cusm_amount | number:'1.2-2' }}
+              </strong>
+            </div>
+            @if (delMov.cusm_receiptnumber) {
+              <div class="d-flex justify-content-between align-items-center mt-1">
+                <span class="text-muted">Comprobante:</span>
+                <span class="fw-semibold">{{ delMov.cusm_receiptnumber }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="alert alert-info py-2 small mb-3 d-flex align-items-start gap-2">
+            <i class="bi bi-info-circle-fill mt-1"></i>
+            <div>
+              Al eliminar este movimiento, el saldo de cuenta corriente del cliente se revertirá automáticamente (y si correspondiera a un pedido vinculado, este podrá reabrirse según su estado) dejando constancia en auditoría.
+            </div>
+          </div>
+
+          <div class="mb-1">
+            <label class="form-label small fw-semibold">
+              Motivo de eliminación <span class="text-danger">*</span>
+            </label>
+            <textarea
+              class="form-control form-control-sm"
+              rows="3"
+              placeholder="Indique el motivo de la eliminación (mínimo 3 caracteres)..."
+              [ngModel]="deleteMovementReason()"
+              (ngModelChange)="deleteMovementReason.set($event)"
+              [disabled]="isDeletingCustomerMovement()"
+            ></textarea>
+            <small class="text-muted" style="font-size: 0.72rem;">
+              Este motivo quedará asentado de forma permanente en el registro de auditoría.
+            </small>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light p-2">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            [disabled]="isDeletingCustomerMovement()"
+            (click)="closeDeleteCustomerMovementModal()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm px-3"
+            [disabled]="isDeletingCustomerMovement() || deleteMovementReason().trim().length < 3"
+            (click)="confirmDeleteCustomerMovement()"
+          >
+            @if (isDeletingCustomerMovement()) {
+              <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+              <span>Eliminando...</span>
+            } @else {
+              <i class="bi bi-trash me-1"></i>
+              <span>Confirmar Eliminación</span>
+            }
           </button>
         </div>
       </div>

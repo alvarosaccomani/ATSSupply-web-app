@@ -46,6 +46,7 @@ export class CustomersComponent implements OnInit {
   private readonly _customerMovementService = inject(CustomerMovementsService);
   private readonly _route = inject(ActivatedRoute);
 
+  readonly isOwner = this._companyContext.isOwner;
   readonly isSeller = this._companyContext.isSeller;
   readonly canCollectPayments = computed<boolean>(() => !this.isSeller());
 
@@ -79,6 +80,12 @@ export class CustomersComponent implements OnInit {
   readonly paymentReceipt = signal<string>('');
   readonly paymentNotes = signal<string>('');
   readonly isSubmittingPayment = signal<boolean>(false);
+
+  // Delete confirmation modal state for checking-account movements
+  readonly customerMovementToDelete = signal<CustomerMovementInterface | null>(null);
+  readonly deleteMovementReason = signal<string>('');
+  readonly isDeletingCustomerMovement = signal<boolean>(false);
+  readonly deleteMovementError = signal<string | null>(null);
 
   // Computed Signals (búsqueda multi-campo y filtros de cuenta corriente / facturación / estado)
   readonly filteredCustomers = computed<CustomerViewItem[]>(() => {
@@ -301,6 +308,9 @@ export class CustomersComponent implements OnInit {
     this.showPaymentForm.set(false);
     this.statementError.set(null);
     this.statementSuccess.set(null);
+    this.customerMovementToDelete.set(null);
+    this.deleteMovementReason.set('');
+    this.deleteMovementError.set(null);
   }
 
   public loadCustomerStatement(cus_uuid: string): void {
@@ -429,5 +439,72 @@ export class CustomersComponent implements OnInit {
 
   public isDebitMovement(type: string): boolean {
     return type === 'ORDER_DEBIT' || type === 'ADJUSTMENT_DEBIT';
+  }
+
+  public canDeleteCustomerMovement(mov: CustomerMovementInterface): boolean {
+    return (
+      this.isOwner() &&
+      mov.cusm_type !== 'ORDER_DEBIT' &&
+      mov.cusm_type !== 'CANCEL_CREDIT'
+    );
+  }
+
+  public openDeleteCustomerMovementModal(mov: CustomerMovementInterface): void {
+    if (!this.canDeleteCustomerMovement(mov)) return;
+    this.customerMovementToDelete.set(mov);
+    this.deleteMovementReason.set('');
+    this.deleteMovementError.set(null);
+  }
+
+  public closeDeleteCustomerMovementModal(): void {
+    if (this.isDeletingCustomerMovement()) return;
+    this.customerMovementToDelete.set(null);
+    this.deleteMovementReason.set('');
+    this.deleteMovementError.set(null);
+  }
+
+  public confirmDeleteCustomerMovement(): void {
+    const customer = this.activeStatementCustomer();
+    const mov = this.customerMovementToDelete();
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const reason = this.deleteMovementReason().trim();
+
+    if (!customer || !mov || !cmp_uuid || !this.canDeleteCustomerMovement(mov)) {
+      return;
+    }
+
+    if (reason.length < 3) {
+      this.deleteMovementError.set(
+        'Debe ingresar un motivo de eliminación de al menos 3 caracteres.'
+      );
+      return;
+    }
+
+    this.isDeletingCustomerMovement.set(true);
+    this.deleteMovementError.set(null);
+    this.statementError.set(null);
+
+    this._customerMovementService
+      .deleteMovement(cmp_uuid, mov.cusm_uuid, reason)
+      .subscribe({
+        next: (res) => {
+          this.isDeletingCustomerMovement.set(false);
+          this.customerMovementToDelete.set(null);
+          this.deleteMovementReason.set('');
+          this.statementSuccess.set(
+            res?.message || 'Movimiento eliminado y saldo de cuenta corriente revertido correctamente.'
+          );
+          this.loadCustomerStatement(customer.id);
+          this.loadCustomers();
+        },
+        error: (err) => {
+          this.isDeletingCustomerMovement.set(false);
+          const errorMsg =
+            err.error?.error ||
+            err.error?.message ||
+            'No se pudo eliminar el movimiento de cuenta corriente.';
+          this.deleteMovementError.set(errorMsg);
+        }
+      });
   }
 }
