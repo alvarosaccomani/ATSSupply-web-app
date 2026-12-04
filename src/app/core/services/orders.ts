@@ -6,7 +6,8 @@ import {
   OrderCreateInput,
   OrderInterface,
   OrderResultsInterface,
-  OrderSingleResultInterface
+  OrderSingleResultInterface,
+  OrderUpdateInput
 } from '@interfaces/order';
 
 export interface OrderFilters {
@@ -157,7 +158,7 @@ export class OrderService {
   public updateOrder(
     cmp_uuid: string,
     ord_uuid: string,
-    order: Partial<OrderInterface>
+    order: Partial<OrderInterface> | OrderUpdateInput
   ): Observable<OrderSingleResultInterface> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
     return this._http.put<OrderSingleResultInterface>(
