@@ -14,7 +14,7 @@ import { CustomerFormModal, CustomerModalData } from '@components/customer-form-
 import { CustomerSearchSelect } from '@components/customer-search-select/customer-search-select';
 import { OrderCreateInput, OrderStatus } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
-import { CustomerInterface } from '@interfaces/customer';
+import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 
 export type PriceTierCode = 'A' | 'B' | 'C';
 
@@ -25,6 +25,9 @@ export interface PosCustomer {
   address: string;
   phone: string;
   contactName?: string | null;
+  businessHours?: string | null;
+  streetSide?: CustomerStreetSide | null;
+  requiresInvoice?: boolean;
   lat?: number | null;
   lng?: number | null;
   distanceMeters?: number;
@@ -88,6 +91,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   readonly orderStatus = signal<string>('PENDIENTE DE ENTREGA');
   readonly orderNotes = signal<string>('');
+  readonly orderRequiresInvoice = signal<boolean>(false);
   readonly scheduledDate = signal<string>(getLocalDateYmd());
   readonly isSeller = this._companyContext.isSeller;
 
@@ -263,26 +267,37 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   }
 
   private _handleCustomersLoaded(cmp_uuid: string, data: any[]): void {
-    const mappedCustomers: PosCustomer[] = data.map((c) => {
-      const rawTier = (c.priceTier?.prct_code || 'C').toUpperCase();
-      const tierCode: PriceTierCode = ['A', 'B', 'C'].includes(rawTier)
-        ? (rawTier as PriceTierCode)
-        : 'C';
+    const mappedCustomers: PosCustomer[] = data
+      .filter((c) => c.cus_active !== false)
+      .map((c) => {
+        const rawTier = (c.priceTier?.prct_code || 'C').toUpperCase();
+        const tierCode: PriceTierCode = ['A', 'B', 'C'].includes(rawTier)
+          ? (rawTier as PriceTierCode)
+          : 'C';
 
-      return {
-        id: c.cus_uuid,
-        name: c.cus_name,
-        tier: tierCode,
-        address: c.cus_address || '',
-        phone: c.cus_phone || '',
-        contactName: c.cus_contactname || null,
-        lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
-        lng: c.cus_lng !== undefined && c.cus_lng !== null ? Number(c.cus_lng) : null
-      };
-    });
+        return {
+          id: c.cus_uuid,
+          name: c.cus_name,
+          tier: tierCode,
+          address: c.cus_address || '',
+          phone: c.cus_phone || '',
+          contactName: c.cus_contactname || null,
+          businessHours: c.cus_businesshours || null,
+          streetSide: c.cus_streetside || null,
+          requiresInvoice: Boolean(c.cus_requiresinvoice),
+          lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
+          lng: c.cus_lng !== undefined && c.cus_lng !== null ? Number(c.cus_lng) : null
+        };
+      });
     this.customers.set(mappedCustomers);
     if (mappedCustomers.length > 0 && !this.selectedCustomerId()) {
       this.selectedCustomerId.set(mappedCustomers[0].id);
+      this.orderRequiresInvoice.set(Boolean(mappedCustomers[0].requiresInvoice));
+    } else if (this.selectedCustomerId()) {
+      const current = mappedCustomers.find((c) => c.id === this.selectedCustomerId());
+      if (current) {
+        this.orderRequiresInvoice.set(Boolean(current.requiresInvoice));
+      }
     }
   }
 
@@ -327,6 +342,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.orderNotes.set('');
     this.orderStatus.set('PENDIENTE DE ENTREGA');
     this.scheduledDate.set(getLocalDateYmd());
+    this.orderRequiresInvoice.set(Boolean(this.selectedCustomer()?.requiresInvoice));
   }
 
   public setScheduledToday(): void {
@@ -361,6 +377,8 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   public onCustomerChange(newId: string): void {
     this.selectedCustomerId.set(newId);
     this.nearestCustomerNotice.set(null);
+    const chosen = this.customers().find((c) => c.id === newId);
+    this.orderRequiresInvoice.set(Boolean(chosen?.requiresInvoice));
   }
 
   /**
@@ -508,6 +526,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       cus_uuid,
       usr_uuid_seller: seller_uuid,
       ord_scheduleddate: this.scheduledDate() || getLocalDateYmd(),
+      ord_requiresinvoice: this.orderRequiresInvoice(),
       ord_notes: this.orderNotes().trim() || null,
       ord_status: backendStatus,
       details: this.cartItems().map((item) => ({
@@ -594,6 +613,9 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         address: savedCus.cus_address,
         phone: savedCus.cus_phone || '',
         contactName: savedCus.cus_contactname || null,
+        businessHours: savedCus.cus_businesshours || null,
+        streetSide: savedCus.cus_streetside || null,
+        requiresInvoice: Boolean(savedCus.cus_requiresinvoice),
         lat: savedCus.cus_lat !== undefined && savedCus.cus_lat !== null ? Number(savedCus.cus_lat) : null,
         lng: savedCus.cus_lng !== undefined && savedCus.cus_lng !== null ? Number(savedCus.cus_lng) : null,
         tier: tierCode
@@ -601,6 +623,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
       this.customers.update((list) => [newCus, ...list]);
       this.selectedCustomerId.set(newCus.id);
+      this.orderRequiresInvoice.set(Boolean(newCus.requiresInvoice));
       this.showQuickCustomerModal.set(false);
 
       const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
