@@ -8,11 +8,11 @@ import { CompanyContextService } from '@services/company-context';
 import { CustomerMovementsService } from '@services/customer-movements';
 import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
 import { PriceTierInterface } from '@interfaces/price-tier';
-import { CustomerInterface } from '@interfaces/customer';
+import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 import { CustomerMovementInterface } from '@interfaces/customer-movement';
 
 export type CustomerTierCode = 'A' | 'B' | 'C';
-export type CustomerCreditFilter = 'ALL' | 'WITH_CREDIT' | 'WITH_DEBT';
+export type CustomerCreditFilter = 'ALL' | 'WITH_CREDIT' | 'WITH_DEBT' | 'WITH_INVOICE' | 'INACTIVE';
 
 export interface CustomerViewItem {
   id: string;
@@ -22,6 +22,10 @@ export interface CustomerViewItem {
   phone: string;
   contactName?: string | null;
   notes?: string | null;
+  businessHours?: string | null;
+  streetSide?: CustomerStreetSide | null;
+  requiresInvoice: boolean;
+  active: boolean;
   hasCredit: boolean;
   currentBalance: number;
   lat?: number | null;
@@ -73,14 +77,16 @@ export class CustomersComponent implements OnInit {
   readonly paymentNotes = signal<string>('');
   readonly isSubmittingPayment = signal<boolean>(false);
 
-  // Computed Signals (búsqueda multi-campo y filtro de cuenta corriente)
+  // Computed Signals (búsqueda multi-campo y filtros de cuenta corriente / facturación / estado)
   readonly filteredCustomers = computed<CustomerViewItem[]>(() => {
     const q = this.searchQuery();
-    const creditMode = this.creditFilter();
+    const filterMode = this.creditFilter();
 
     return this.customers().filter((c) => {
-      if (creditMode === 'WITH_CREDIT' && !c.hasCredit) return false;
-      if (creditMode === 'WITH_DEBT' && (!c.hasCredit || c.currentBalance <= 0)) return false;
+      if (filterMode === 'WITH_CREDIT' && !c.hasCredit) return false;
+      if (filterMode === 'WITH_DEBT' && (!c.hasCredit || c.currentBalance <= 0)) return false;
+      if (filterMode === 'WITH_INVOICE' && !c.requiresInvoice) return false;
+      if (filterMode === 'INACTIVE' && c.active) return false;
       if (q.trim() && !matchesCustomerSearch(c, q)) return false;
       return true;
     });
@@ -91,7 +97,9 @@ export class CustomersComponent implements OnInit {
     return {
       all: list.length,
       withCredit: list.filter((c) => c.hasCredit).length,
-      withDebt: list.filter((c) => c.hasCredit && c.currentBalance > 0).length
+      withDebt: list.filter((c) => c.hasCredit && c.currentBalance > 0).length,
+      withInvoice: list.filter((c) => c.requiresInvoice).length,
+      inactive: list.filter((c) => !c.active).length
     };
   });
 
@@ -173,6 +181,10 @@ export class CustomersComponent implements OnInit {
               phone: c.cus_phone || '',
               contactName: c.cus_contactname || null,
               notes: c.cus_notes || null,
+              businessHours: c.cus_businesshours || null,
+              streetSide: c.cus_streetside || null,
+              requiresInvoice: Boolean(c.cus_requiresinvoice),
+              active: c.cus_active !== false,
               hasCredit: Boolean(c.cus_hascredit),
               currentBalance: Number(c.cus_currentbalance) || 0,
               lat: c.cus_lat !== undefined && c.cus_lat !== null ? Number(c.cus_lat) : null,
@@ -226,6 +238,10 @@ export class CustomersComponent implements OnInit {
       address: customer.address,
       phone: customer.phone,
       notes: customer.notes ?? null,
+      businessHours: customer.businessHours ?? null,
+      streetSide: customer.streetSide ?? null,
+      requiresInvoice: customer.requiresInvoice,
+      active: customer.active,
       tier: customer.tier,
       hasCredit: customer.hasCredit,
       lat: customer.lat,

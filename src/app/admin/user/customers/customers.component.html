@@ -57,6 +57,24 @@
   >
     <i class="bi bi-exclamation-circle me-1"></i>Con Deuda ({{ creditStats().withDebt }})
   </button>
+  <button
+    type="button"
+    class="btn btn-sm rounded-pill px-3 fw-semibold"
+    [ngClass]="creditFilter() === 'WITH_INVOICE' ? 'btn-warning text-dark' : 'btn-outline-warning'"
+    (click)="creditFilter.set('WITH_INVOICE')"
+  >
+    <i class="bi bi-file-earmark-text me-1"></i>Con Factura ({{ creditStats().withInvoice }})
+  </button>
+  @if (creditStats().inactive > 0 || creditFilter() === 'INACTIVE') {
+    <button
+      type="button"
+      class="btn btn-sm rounded-pill px-3 fw-semibold"
+      [ngClass]="creditFilter() === 'INACTIVE' ? 'btn-secondary' : 'btn-outline-secondary'"
+      (click)="creditFilter.set('INACTIVE')"
+    >
+      <i class="bi bi-person-slash me-1"></i>Inactivos ({{ creditStats().inactive }})
+    </button>
+  }
 </div>
 
 @if (successMessage()) {
@@ -86,11 +104,21 @@
 <div class="row g-3">
   @for (c of filteredCustomers(); track c.id) {
     <div class="col-12 col-md-6 col-lg-4">
-      <div class="ats-card p-3 d-flex flex-column justify-content-between h-100">
+      <div class="ats-card p-3 d-flex flex-column justify-content-between h-100" [class.opacity-75]="!c.active">
         <div>
           <div class="d-flex justify-content-between align-items-start mb-1">
             <div class="d-flex align-items-center gap-1 flex-wrap">
               <span class="fw-bold text-dark">{{ c.name }}</span>
+              @if (!c.active) {
+                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-semibold" style="font-size: 0.65rem;">
+                  <i class="bi bi-person-slash me-1"></i>Inactivo
+                </span>
+              }
+              @if (c.requiresInvoice) {
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold" style="font-size: 0.65rem;">
+                  <i class="bi bi-file-earmark-text-fill me-1"></i>Factura
+                </span>
+              }
               @if (c.hasCredit) {
                 <span class="badge bg-info-subtle text-info border border-info-subtle fw-semibold" style="font-size: 0.65rem;">
                   <i class="bi bi-journal-check me-1"></i>Cta. Cte.
@@ -118,7 +146,18 @@
           <div class="text-muted small mb-2">
             <i class="bi bi-geo-alt-fill text-danger me-1"></i>
             {{ c.address || 'Sin dirección registrada' }}
+            @if (c.streetSide) {
+              <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">
+                Vereda {{ c.streetSide === 'IZQUIERDA' ? 'Izq.' : 'Der.' }}
+              </span>
+            }
           </div>
+
+          @if (c.businessHours) {
+            <div class="text-muted small mb-2">
+              <i class="bi bi-clock text-primary me-1"></i>{{ c.businessHours }}
+            </div>
+          }
 
           @if (c.phone) {
             <div class="text-muted small mb-2">
