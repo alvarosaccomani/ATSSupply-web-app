@@ -94,6 +94,7 @@ export class UserLayoutComponent {
     () => this.companyContext.hasProduction() && this.isOwner()
   );
   readonly showStockMovements = computed<boolean>(() => this.isOwner());
+  readonly showAuditLogs = computed<boolean>(() => this.isOwner());
   readonly showTeam = computed<boolean>(() => this.isOwner());
   readonly showApplicationConfig = computed<boolean>(() => this.companyContext.hasSysAdminRole());
 
@@ -115,6 +116,7 @@ export class UserLayoutComponent {
     { key: 'machines', route: 'machines', title: 'Máquinas y Líneas', icon: 'bi-cpu-fill', order: 9, active: true, showOnDashboard: false, isParent: false },
     { key: 'stock-movements', route: 'stock-movements', title: 'Kardex de Stock', icon: 'bi-journal-text', order: 10, active: true, showOnDashboard: false, isParent: false },
     { key: 'team', route: 'team', title: 'Equipo de Trabajo', icon: 'bi-person-badge-fill', order: 11, active: true, showOnDashboard: false, isParent: false },
+    { key: 'audit-logs', route: 'audit-logs', title: 'Auditoría / Logs', icon: 'bi-shield-check', order: 12, active: true, showOnDashboard: false, isParent: false },
   ];
 
   constructor() {
@@ -212,6 +214,15 @@ export class UserLayoutComponent {
     // Filtrar los que estén activos para la empresa
     const activeList = list.filter((i) => i.active);
 
+    // Ensure Owners see Audit Logs even if mnu_menus has not been seeded with audit-logs yet
+    const hasAuditLogRoute = list.some((i) => i.route.toLowerCase() === 'audit-logs');
+    if (!hasAuditLogRoute && this.showAuditLogs()) {
+      const defaultAuditItem = this.defaultStaticItems.find((i) => i.route === 'audit-logs');
+      if (defaultAuditItem) {
+        activeList.push(defaultAuditItem);
+      }
+    }
+
     // Filtrar por permisos del rol operativo
     const permittedList = this.filterByRbac(activeList);
 
@@ -263,6 +274,7 @@ export class UserLayoutComponent {
       if (r === 'price-tiers' && !this.showPriceTiers()) return false;
       if (r === 'machines' && !this.showMachines()) return false;
       if (r === 'stock-movements' && !this.showStockMovements()) return false;
+      if (r === 'audit-logs' && !this.showAuditLogs()) return false;
       if (r === 'team' && !this.showTeam()) return false;
 
       return true;
