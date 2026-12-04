@@ -12,7 +12,17 @@
       </p>
     </div>
 
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      @if (isOwner()) {
+        <a
+          routerLink="/admin/user/audit-logs"
+          class="btn btn-outline-dark btn-sm d-flex align-items-center gap-1"
+          title="Ver registro de auditoría del sistema"
+        >
+          <i class="bi bi-shield-check"></i>
+          <span>Ver Auditoría</span>
+        </a>
+      }
       <button
         type="button"
         class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
@@ -38,6 +48,16 @@
     <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3 py-2" role="alert">
       <i class="bi bi-check-circle-fill fs-5"></i>
       <div>{{ successMessage() }}</div>
+    </div>
+  }
+
+  @if (deleteSuccess()) {
+    <div class="alert alert-success alert-dismissible fade show d-flex align-items-center justify-content-between gap-2 mb-3 py-2" role="alert">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-check-circle-fill fs-5"></i>
+        <div>{{ deleteSuccess() }}</div>
+      </div>
+      <button type="button" class="btn-close py-2" aria-label="Cerrar" (click)="deleteSuccess.set(null)"></button>
     </div>
   }
 
@@ -190,23 +210,26 @@
             <th class="text-end">Variación</th>
             <th class="text-end">Stock Previo</th>
             <th class="text-end">Stock Resultante</th>
-            <th class="pe-3">Detalle / Auditoría</th>
+            <th [class.pe-3]="!isOwner()">Detalle / Auditoría</th>
+            @if (isOwner()) {
+              <th class="text-center pe-3">Acciones</th>
+            }
           </tr>
         </thead>
         <tbody class="border-top-0">
           @if (isLoading()) {
             <tr>
-              <td colspan="7" class="text-center py-5 text-muted">
+              <td [attr.colspan]="isOwner() ? 8 : 7" class="text-center py-5 text-muted">
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                 <span>Cargando movimientos del Kardex...</span>
               </td>
             </tr>
           } @else if (filteredMovements().length === 0) {
             <tr>
-              <td colspan="7" class="text-center py-5 text-muted">
+              <td [attr.colspan]="isOwner() ? 8 : 7" class="text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary opacity-50"></i>
                 <div class="fw-semibold">No se encontraron movimientos registrados</div>
-                <small>Probá ajustando los filtros o registrá un nuevo ajuste de inventario.</small>
+                <small>Intente ajustar los filtros o registrar un nuevo ajuste de inventario.</small>
               </td>
             </tr>
           } @else {
@@ -261,7 +284,7 @@
                 </td>
 
                 <!-- Detalle y Notas -->
-                <td class="pe-3">
+                <td [class.pe-3]="!isOwner()">
                   <div class="small text-truncate" style="max-width: 250px;" [title]="m.stkm_notes || '-'">
                     {{ m.stkm_notes || 'Sin observaciones' }}
                   </div>
@@ -271,6 +294,19 @@
                     </small>
                   }
                 </td>
+
+                @if (isOwner()) {
+                  <td class="text-center pe-3">
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger btn-sm py-0 px-2"
+                      title="Eliminar movimiento"
+                      (click)="openDeleteModal(m)"
+                    >
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </td>
+                }
               </tr>
             }
           }
@@ -382,6 +418,114 @@
             } @else {
               <i class="bi bi-check-lg me-1"></i>
               <span>Asentar Movimiento</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL: CONFIRMAR ELIMINACIÓN DE MOVIMIENTO DE STOCK -->
+@if (movementToDelete(); as mov) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-danger-subtle border-bottom">
+          <h5 class="modal-title fw-bold text-danger fs-6 d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            Eliminar Movimiento de Stock
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Cerrar"
+            (click)="closeDeleteModal()"
+            [disabled]="isDeletingMovement()"
+          ></button>
+        </div>
+
+        <div class="modal-body p-4">
+          @if (deleteError()) {
+            <div class="alert alert-danger py-2 small mb-3">
+              <i class="bi bi-exclamation-octagon-fill me-1"></i>
+              {{ deleteError() }}
+            </div>
+          }
+
+          <div class="card bg-light border-0 p-3 mb-3 small">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span [class]="getTypeBadgeClass(mov.stkm_type)">
+                {{ getTypeLabel(mov.stkm_type) }}
+              </span>
+              <span class="text-muted">{{ formatMovementDate(mov.stkm_createdat) }}</span>
+            </div>
+            <div class="fw-bold text-dark mb-1">{{ getProductName(mov.prd_uuid) }}</div>
+            <div class="d-flex justify-content-between text-muted">
+              <span>Variación registrada:</span>
+              <strong [class]="mov.stkm_quantity > 0 ? 'text-success' : 'text-danger'">
+                {{ mov.stkm_quantity > 0 ? '+' : '' }}{{ mov.stkm_quantity | number }} u.
+              </strong>
+            </div>
+          </div>
+
+          <div class="alert alert-info py-2 small mb-3 d-flex align-items-start gap-2">
+            <i class="bi bi-info-circle-fill mt-1"></i>
+            <div>
+              Al confirmar esta acción, el stock actual del producto se revertirá automáticamente en forma compensatoria y el evento quedará registrado en el historial de auditoría.
+            </div>
+          </div>
+
+          @if (mov.stkm_referenceuuid) {
+            <div class="alert alert-warning py-2 small mb-3 d-flex align-items-start gap-2">
+              <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+              <div>
+                <strong>Atención:</strong> Este movimiento está vinculado a una operación externa (pedido, producción o despacho, Ref:
+                <span class="font-monospace">{{ mov.stkm_referenceuuid.substring(0, 8) }}</span>). Verifique que la eliminación no genere inconsistencias operativas.
+              </div>
+            </div>
+          }
+
+          <div class="mb-1">
+            <label class="form-label small fw-semibold">
+              Motivo de eliminación <span class="text-danger">*</span>
+            </label>
+            <textarea
+              class="form-control form-control-sm"
+              rows="3"
+              placeholder="Indique el motivo de la eliminación (mínimo 3 caracteres)..."
+              [ngModel]="deleteReason()"
+              (ngModelChange)="deleteReason.set($event)"
+              [disabled]="isDeletingMovement()"
+            ></textarea>
+            <small class="text-muted" style="font-size: 0.72rem;">
+              Este motivo quedará asentado de forma permanente en el registro de auditoría.
+            </small>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light p-2">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="closeDeleteModal()"
+            [disabled]="isDeletingMovement()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm px-3"
+            (click)="confirmDeleteMovement()"
+            [disabled]="isDeletingMovement() || deleteReason().trim().length < 3"
+          >
+            @if (isDeletingMovement()) {
+              <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+              <span>Eliminando...</span>
+            } @else {
+              <i class="bi bi-trash me-1"></i>
+              <span>Confirmar Eliminación</span>
             }
           </button>
         </div>

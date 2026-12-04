@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
 import { StockMovementsService, StockMovementFilters } from '@services/stock-movements';
 import { ProductService } from '@services/products';
@@ -10,7 +11,7 @@ import { ProductInterface } from '@interfaces/product';
 @Component({
   selector: 'app-stock-movements',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './stock-movements.html',
   styleUrl: './stock-movements.scss'
 })
@@ -19,8 +20,9 @@ export class StockMovements implements OnInit {
   private readonly _stockMovementsService = inject(StockMovementsService);
   private readonly _productService = inject(ProductService);
 
-  // Empresa activa
+  // Active company & permissions
   readonly activeCompany = this._companyContext.activeCompany;
+  readonly isOwner = this._companyContext.isOwner;
 
   // Estados reactivos
   readonly isLoading = signal<boolean>(false);
@@ -45,6 +47,13 @@ export class StockMovements implements OnInit {
   readonly adjType = signal<StockMovementType>('MANUAL_IN');
   readonly adjQuantity = signal<number>(10);
   readonly adjNotes = signal<string>('');
+
+  // Delete confirmation modal state
+  readonly movementToDelete = signal<StockMovementInterface | null>(null);
+  readonly deleteReason = signal<string>('');
+  readonly isDeletingMovement = signal<boolean>(false);
+  readonly deleteError = signal<string | null>(null);
+  readonly deleteSuccess = signal<string | null>(null);
 
   // Movimientos filtrados
   readonly filteredMovements = computed<StockMovementInterface[]>(() => {
@@ -246,6 +255,58 @@ export class StockMovements implements OnInit {
         this.errorMessage.set(err.error?.message || err.error?.error || 'No se pudo asentar el ajuste de stock.');
       }
     });
+  }
+
+  public openDeleteModal(movement: StockMovementInterface): void {
+    if (!this.isOwner()) return;
+    this.movementToDelete.set(movement);
+    this.deleteReason.set('');
+    this.deleteError.set(null);
+  }
+
+  public closeDeleteModal(): void {
+    if (this.isDeletingMovement()) return;
+    this.movementToDelete.set(null);
+    this.deleteReason.set('');
+    this.deleteError.set(null);
+  }
+
+  public confirmDeleteMovement(): void {
+    const cmp = this.activeCompany();
+    const mov = this.movementToDelete();
+    const reason = this.deleteReason().trim();
+
+    if (!this.isOwner() || !cmp?.cmp_uuid || !mov?.stkm_uuid) return;
+
+    if (reason.length < 3) {
+      this.deleteError.set('Debe ingresar un motivo de eliminación de al menos 3 caracteres.');
+      return;
+    }
+
+    this.isDeletingMovement.set(true);
+    this.deleteError.set(null);
+
+    this._stockMovementsService
+      .deleteStockMovement(cmp.cmp_uuid, mov.stkm_uuid, reason)
+      .subscribe({
+        next: (res) => {
+          this.isDeletingMovement.set(false);
+          const prdName = this.getProductName(mov.prd_uuid);
+          this.movementToDelete.set(null);
+          this.deleteReason.set('');
+          this.deleteSuccess.set(
+            res?.message || `Movimiento de ${prdName} eliminado y stock revertido correctamente.`
+          );
+          this.loadData();
+          setTimeout(() => this.deleteSuccess.set(null), 5000);
+        },
+        error: (err) => {
+          this.isDeletingMovement.set(false);
+          this.deleteError.set(
+            err.error?.message || err.error?.error || 'No se pudo eliminar el movimiento de stock.'
+          );
+        }
+      });
   }
 
   public getProductName(prdUuid: string): string {
