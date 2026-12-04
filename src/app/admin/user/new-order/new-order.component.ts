@@ -10,9 +10,11 @@ import { AuthService } from '@services/auth';
 import { OfflineSyncService } from '@services/offline-sync';
 import { IndexedDbService } from '@services/indexed-db';
 import { PriceTierService } from '@services/price-tiers';
+import { CompanySettingsService } from '@services/company-settings';
+import { UserRolesCompanyService } from '@services/user-roles-company';
 import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
 import { CustomerSearchSelect } from '@components/customer-search-select/customer-search-select';
-import { OrderCreateInput, OrderStatus } from '@interfaces/order';
+import { DriverAssignmentMode, OrderCreateInput, OrderStatus } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 
@@ -65,6 +67,8 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   private readonly _offlineSync = inject(OfflineSyncService);
   private readonly _indexedDb = inject(IndexedDbService);
   private readonly _priceTierService = inject(PriceTierService);
+  private readonly _companySettingsService = inject(CompanySettingsService);
+  private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
 
   // Estado de carga y feedback
   readonly isLoading = signal<boolean>(false);
@@ -94,6 +98,14 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly orderRequiresInvoice = signal<boolean>(false);
   readonly scheduledDate = signal<string>(getLocalDateYmd());
   readonly isSeller = this._companyContext.isSeller;
+
+  // Company drivers and configurable driver assignment mode
+  readonly drivers = signal<{ id: string; name: string }[]>([]);
+  readonly driverAssignmentMode = signal<DriverAssignmentMode>('ADMIN_ONLY');
+  readonly selectedDriverUuid = signal<string>('');
+  readonly showDriverSelector = computed<boolean>(
+    () => this.driverAssignmentMode() !== 'DRIVER_SELF_CLAIM' && this.drivers().length > 0
+  );
 
   readonly isFutureScheduledDate = computed<boolean>(() => {
     const selected = this.scheduledDate();
@@ -227,6 +239,9 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       }
     });
 
+    this._loadDriverAssignmentMode(cmp_uuid);
+    this._loadDrivers(cmp_uuid);
+
     // Cargar Clientes
     this._customerService.getCustomers(cmp_uuid).subscribe({
       next: (res) => {
@@ -333,6 +348,52 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.draftQuantities.set(initialDraft);
   }
 
+  private _loadDriverAssignmentMode(cmp_uuid: string): void {
+    this._companySettingsService.getCompanySettings(cmp_uuid, 'DRIVER_ASSIGNMENT_MODE').subscribe({
+      next: (res) => {
+        const setting = (res.data || []).find((s) => s.cmps_key === 'DRIVER_ASSIGNMENT_MODE');
+        const value = setting?.cmps_value;
+        if (value === 'DRIVER_SELF_CLAIM' || value === 'BOTH' || value === 'ADMIN_ONLY') {
+          this.driverAssignmentMode.set(value);
+          if (value === 'DRIVER_SELF_CLAIM') {
+            this.selectedDriverUuid.set('');
+          }
+        } else {
+          this.driverAssignmentMode.set('ADMIN_ONLY');
+        }
+      },
+      error: () => this.driverAssignmentMode.set('ADMIN_ONLY')
+    });
+  }
+
+  private _loadDrivers(cmp_uuid: string): void {
+    this._userRolesCompanyService.getUserRolesCompany(cmp_uuid).subscribe({
+      next: (res) => {
+        const driverMap = new Map<string, string>();
+        if (res?.data && Array.isArray(res.data)) {
+          res.data.forEach((urc: any) => {
+            const roleName = (urc.rol_name || urc.rol?.rol_name || '').toLowerCase();
+            const isDriverRole =
+              roleName.includes('chofer') ||
+              roleName.includes('repartidor') ||
+              roleName.includes('driver') ||
+              roleName.includes('logistica') ||
+              roleName.includes('entrega');
+
+            if (isDriverRole && urc.usr_uuid) {
+              const name = urc.usr
+                ? `${urc.usr.usr_name} ${urc.usr.usr_surname || ''}`.trim()
+                : urc.usr_name || 'Chofer';
+              driverMap.set(urc.usr_uuid, name);
+            }
+          });
+        }
+        this.drivers.set(Array.from(driverMap.entries()).map(([id, name]) => ({ id, name })));
+      },
+      error: (err) => console.warn('No se pudieron cargar los choferes en POS:', err)
+    });
+  }
+
   public resetOrderForm(): void {
     const initialDraft: Record<string, number> = {};
     for (const prod of this.products()) {
@@ -342,6 +403,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.orderNotes.set('');
     this.orderStatus.set('PENDIENTE DE ENTREGA');
     this.scheduledDate.set(getLocalDateYmd());
+    this.selectedDriverUuid.set('');
     this.orderRequiresInvoice.set(Boolean(this.selectedCustomer()?.requiresInvoice));
   }
 
@@ -525,6 +587,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       cmp_uuid,
       cus_uuid,
       usr_uuid_seller: seller_uuid,
+      usr_uuid_driver: this.showDriverSelector() ? this.selectedDriverUuid() || null : null,
       ord_scheduleddate: this.scheduledDate() || getLocalDateYmd(),
       ord_requiresinvoice: this.orderRequiresInvoice(),
       ord_notes: this.orderNotes().trim() || null,

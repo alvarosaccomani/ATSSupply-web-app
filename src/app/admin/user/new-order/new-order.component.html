@@ -275,6 +275,26 @@
         </div>
       }
 
+      <!-- Chofer Asignado (Opcional) -->
+      @if (showDriverSelector()) {
+        <div class="mb-3">
+          <label for="orderDriverSelect" class="fw-semibold small mb-1">
+            <i class="bi bi-truck text-primary me-1"></i>Chofer asignado (opcional)
+          </label>
+          <select
+            id="orderDriverSelect"
+            class="form-select"
+            [ngModel]="selectedDriverUuid()"
+            (ngModelChange)="selectedDriverUuid.set($event)"
+          >
+            <option value="">Sin asignar</option>
+            @for (driver of drivers(); track driver.id) {
+              <option [value]="driver.id">{{ driver.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <!-- Facturación del Pedido -->
       <div class="mb-3 p-2 px-3 rounded-3 bg-light border d-flex align-items-center justify-content-between">
         <label class="form-check-label small fw-semibold text-dark mb-0" for="orderRequiresInvoiceSwitch" style="cursor: pointer;">
