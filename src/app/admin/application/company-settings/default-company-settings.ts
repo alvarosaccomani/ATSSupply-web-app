@@ -14,6 +14,16 @@ export const DEFAULT_COMPANY_SETTINGS: DefaultCompanySettingTemplate[] = [
     cmps_group: 'OPERACIONES'
   },
   {
+    cmps_key: 'DRIVER_ASSIGNMENT_MODE',
+    cmps_parameter: 'Modo de Asignación de Choferes',
+    cmps_description: 'Define cómo se asignan los pedidos a los choferes: solo administración (ADMIN_ONLY), auto-asignación por el chofer (DRIVER_SELF_CLAIM) o ambos modos habilitados (BOTH).',
+    cmps_value: 'ADMIN_ONLY',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: 'ADMIN_ONLY,DRIVER_SELF_CLAIM,BOTH',
+    cmps_group: 'OPERACIONES'
+  },
+  {
     cmps_key: 'ALLOW_NEGATIVE_STOCK',
     cmps_parameter: 'Permitir Venta con Stock Negativo',
     cmps_description: 'Habilita o bloquea la emisión de pedidos cuando no hay existencia física registrada en cámara.',
