@@ -258,7 +258,13 @@ export class CompanyContextService {
     ) {
       return 'SYSADMIN';
     }
-    if (lower.includes('vendedor') || lower.includes('seller') || lower.includes('preventa') || lower.includes('comercial')) {
+    if (
+      lower.includes('vendedor') ||
+      lower.includes('seller') ||
+      lower.includes('preventa') ||
+      lower.includes('comercial') ||
+      lower.includes('ventas')
+    ) {
       return 'SELLER';
     }
     if (
