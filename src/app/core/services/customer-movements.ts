@@ -98,4 +98,19 @@ export class CustomerMovementsService {
     const url = `${environment.apiUrl}customer-movement`;
     return this._http.post<CustomerMovementSingleResultInterface>(url, data, { headers });
   }
+
+  /**
+   * Deletes a customer checking-account movement with an audit reason and reverts balance.
+   */
+  public deleteMovement(
+    cmp_uuid: string,
+    cusm_uuid: string,
+    reason: string
+  ): Observable<any> {
+    const headers = new HttpHeaders().set('content-type', 'application/json');
+    return this._http.delete<any>(
+      `${environment.apiUrl}customer-movement/${cmp_uuid}/${cusm_uuid}`,
+      { headers, body: { reason }, params: { reason } }
+    );
+  }
 }
