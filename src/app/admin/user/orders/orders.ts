@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
+import { AuthService } from '@services/auth';
 import {
   OrderService,
   OrderFilters,
@@ -30,6 +31,7 @@ import { OrderHistoryInterface } from '@interfaces/order-history';
 })
 export class Orders implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
+  private readonly _authService = inject(AuthService);
   private readonly _orderService = inject(OrderService);
   private readonly _customerService = inject(CustomerService);
   private readonly _productService = inject(ProductService);
@@ -37,8 +39,10 @@ export class Orders implements OnInit {
   private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
   private readonly _router = inject(Router);
 
-  // Empresa activa
+  // Empresa activa y permisos por rol
   readonly activeCompany = this._companyContext.activeCompany;
+  readonly isSeller = this._companyContext.isSeller;
+  readonly canManageOrderPayments = computed<boolean>(() => !this.isSeller());
 
   // Estados de carga y alertas
   readonly isLoading = signal<boolean>(false);
@@ -178,6 +182,18 @@ export class Orders implements OnInit {
     ).length;
   });
 
+  constructor() {
+    effect(() => {
+      const comp = this._companyContext.activeCompany();
+      this._companyContext.activeRole();
+      this._authService.currentUser();
+
+      if (comp?.cmp_uuid) {
+        untracked(() => this.loadData());
+      }
+    });
+  }
+
   public ngOnInit(): void {
     this.loadData();
   }
@@ -256,6 +272,17 @@ export class Orders implements OnInit {
 
   public fetchOrders(cmpUuid: string): void {
     const filters: OrderFilters = {};
+
+    if (this.isSeller()) {
+      const sellerUuid = this._authService.currentUser()?.usr_uuid;
+      if (!sellerUuid) {
+        this.rawOrders.set([]);
+        this.isLoading.set(false);
+        return;
+      }
+      filters.usr_uuid_seller = sellerUuid;
+    }
+
     if (this.selectedStatus()) filters.status = this.selectedStatus();
     if (this.selectedCustomerUuid()) filters.cus_uuid = this.selectedCustomerUuid();
     if (this.selectedDriverUuid() && this.selectedDriverUuid() !== 'UNASSIGNED') {
@@ -363,6 +390,7 @@ export class Orders implements OnInit {
   }
 
   public openCancelConfirmation(order: OrderInterface): void {
+    if (!this.canManageOrderPayments()) return;
     this.orderToCancel.set(order);
     this.isCancelModalOpen.set(true);
   }
@@ -373,6 +401,7 @@ export class Orders implements OnInit {
   }
 
   public confirmCancelOrder(): void {
+    if (!this.canManageOrderPayments()) return;
     const cmp = this.activeCompany();
     const ord = this.orderToCancel();
     if (!cmp?.cmp_uuid || !ord) return;
@@ -398,6 +427,7 @@ export class Orders implements OnInit {
   }
 
   public markAsPaid(order: OrderInterface): void {
+    if (!this.canManageOrderPayments()) return;
     const cmp = this.activeCompany();
     if (!cmp?.cmp_uuid) return;
 

@@ -10,6 +10,13 @@
         Monitoreo comercial, cobranzas, despachos y auditoría de ventas para
         <strong class="text-dark">{{ activeCompany()?.cmp_name || 'Alvi Hielo' }}</strong>.
       </p>
+      @if (isSeller()) {
+        <div class="mt-2">
+          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle fw-normal">
+            <i class="bi bi-person-check me-1"></i>Mostrando tus pedidos levantados y su estado de cobro
+          </span>
+        </div>
+      }
     </div>
 
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -387,34 +394,36 @@
                     >
                       <i class="bi bi-eye"></i>
                     </button>
-                    @if (ord.ord_status === 'CUENTA_CORRIENTE') {
-                      <button
-                        type="button"
-                        class="btn btn-outline-info py-0 px-2"
-                        title="Ver Cuenta Corriente del Cliente"
-                        (click)="goToCustomerCheckingAccount(ord)"
-                      >
-                        <i class="bi bi-journal-text"></i>
-                      </button>
-                    } @else if (ord.ord_status !== 'PAGADO' && ord.ord_status !== 'CANCELADO') {
-                      <button
-                        type="button"
-                        class="btn btn-outline-success py-0 px-2"
-                        title="Marcar como Pagado"
-                        (click)="markAsPaid(ord)"
-                      >
-                        <i class="bi bi-check-lg"></i>
-                      </button>
-                    }
-                    @if (ord.ord_status !== 'CANCELADO') {
-                      <button
-                        type="button"
-                        class="btn btn-outline-danger py-0 px-2"
-                        title="Cancelar Pedido (Reintegrar Stock)"
-                        (click)="openCancelConfirmation(ord)"
-                      >
-                        <i class="bi bi-x-lg"></i>
-                      </button>
+                    @if (canManageOrderPayments()) {
+                      @if (ord.ord_status === 'CUENTA_CORRIENTE') {
+                        <button
+                          type="button"
+                          class="btn btn-outline-info py-0 px-2"
+                          title="Ver Cuenta Corriente del Cliente"
+                          (click)="goToCustomerCheckingAccount(ord)"
+                        >
+                          <i class="bi bi-journal-text"></i>
+                        </button>
+                      } @else if (ord.ord_status !== 'PAGADO' && ord.ord_status !== 'CANCELADO') {
+                        <button
+                          type="button"
+                          class="btn btn-outline-success py-0 px-2"
+                          title="Marcar como Pagado"
+                          (click)="markAsPaid(ord)"
+                        >
+                          <i class="bi bi-check-lg"></i>
+                        </button>
+                      }
+                      @if (ord.ord_status !== 'CANCELADO') {
+                        <button
+                          type="button"
+                          class="btn btn-outline-danger py-0 px-2"
+                          title="Cancelar Pedido (Reintegrar Stock)"
+                          (click)="openCancelConfirmation(ord)"
+                        >
+                          <i class="bi bi-x-lg"></i>
+                        </button>
+                      }
                     }
                   </div>
                 </td>
@@ -640,7 +649,7 @@
 
         <div class="modal-footer bg-light p-2 d-flex justify-content-between">
           <div>
-            @if (order.ord_status !== 'CANCELADO') {
+            @if (canManageOrderPayments() && order.ord_status !== 'CANCELADO') {
               <button
                 type="button"
                 class="btn btn-outline-danger btn-sm"
@@ -653,23 +662,25 @@
           </div>
 
           <div class="d-flex align-items-center gap-2">
-            @if (order.ord_status === 'CUENTA_CORRIENTE') {
-              <button
-                type="button"
-                class="btn btn-info btn-sm text-white px-3"
-                (click)="goToCustomerCheckingAccount(order)"
-              >
-                <i class="bi bi-journal-text me-1"></i>Ver Cuenta Corriente
-              </button>
-            } @else if (order.ord_status !== 'PAGADO' && order.ord_status !== 'CANCELADO') {
-              <button
-                type="button"
-                class="btn btn-success btn-sm px-3"
-                (click)="markAsPaid(order)"
-                [disabled]="isActionLoading()"
-              >
-                <i class="bi bi-check2 me-1"></i>Marcar como Pagado
-              </button>
+            @if (canManageOrderPayments()) {
+              @if (order.ord_status === 'CUENTA_CORRIENTE') {
+                <button
+                  type="button"
+                  class="btn btn-info btn-sm text-white px-3"
+                  (click)="goToCustomerCheckingAccount(order)"
+                >
+                  <i class="bi bi-journal-text me-1"></i>Ver Cuenta Corriente
+                </button>
+              } @else if (order.ord_status !== 'PAGADO' && order.ord_status !== 'CANCELADO') {
+                <button
+                  type="button"
+                  class="btn btn-success btn-sm px-3"
+                  (click)="markAsPaid(order)"
+                  [disabled]="isActionLoading()"
+                >
+                  <i class="bi bi-check2 me-1"></i>Marcar como Pagado
+                </button>
+              }
             }
             <button
               type="button"
@@ -686,7 +697,7 @@
 }
 
 <!-- MODAL: CONFIRMACIÓN DE CANCELACIÓN -->
-@if (isCancelModalOpen() && orderToCancel(); as ord) {
+@if (canManageOrderPayments() && isCancelModalOpen() && orderToCancel(); as ord) {
   <div class="modal-backdrop fade show" style="z-index: 1060;"></div>
   <div class="modal fade show d-block" style="z-index: 1065;" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-dialog-centered modal-sm">
