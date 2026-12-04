@@ -1,7 +1,8 @@
 import { Injectable, OnDestroy, signal } from '@angular/core';
 
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-export const PWA_UPDATE_CHECK_COOLDOWN_MS = 60 * 1000;
+export const PWA_UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+export const PWA_BANNER_DISMISSED_STORAGE_KEY = 'ats_pwa_update_banner_dismissed';
 
 const RELOAD_FALLBACK_TIMEOUT_MS = 4000;
 
@@ -15,11 +16,14 @@ export class PwaService implements OnDestroy {
   readonly isInstallable = signal<boolean>(false);
   readonly hasUpdate = signal<boolean>(false);
   readonly isUpdating = signal<boolean>(false);
-  readonly isBannerDismissed = signal<boolean>(false);
+  readonly isBannerDismissed = signal<boolean>(this._readDismissedFromSession());
   readonly isSupported = signal<boolean>(typeof navigator !== 'undefined' && 'serviceWorker' in navigator);
 
   private _registration: ServiceWorkerRegistration | null = null;
   private _waitingWorker: ServiceWorker | null = null;
+  private _lastNotifiedWorker: ServiceWorker | null = null;
+  private _waitingWorkerListenerTarget: ServiceWorker | null = null;
+  private _waitingWorkerStateChangeListener: (() => void) | null = null;
   private _userRequestedUpdate = false;
   private _refreshing = false;
   private _isDestroyed = false;
@@ -85,7 +89,46 @@ export class PwaService implements OnDestroy {
       this._updateCheckIntervalId = null;
     }
 
+    this._detachWaitingWorkerListener();
     this._clearReloadFallbackTimeout();
+  }
+
+  private _readDismissedFromSession(): boolean {
+    if (typeof sessionStorage === 'undefined') return false;
+    try {
+      return sessionStorage.getItem(PWA_BANNER_DISMISSED_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private _writeDismissedToSession(): void {
+    if (typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.setItem(PWA_BANNER_DISMISSED_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage failures in private browsing or restricted contexts
+    }
+  }
+
+  private _clearDismissedInSession(): void {
+    if (typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.removeItem(PWA_BANNER_DISMISSED_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures in private browsing or restricted contexts
+    }
+  }
+
+  private _detachWaitingWorkerListener(): void {
+    if (this._waitingWorkerListenerTarget && this._waitingWorkerStateChangeListener) {
+      this._waitingWorkerListenerTarget.removeEventListener(
+        'statechange',
+        this._waitingWorkerStateChangeListener
+      );
+    }
+    this._waitingWorkerListenerTarget = null;
+    this._waitingWorkerStateChangeListener = null;
   }
 
   private _initPwa(): void {
@@ -120,9 +163,46 @@ export class PwaService implements OnDestroy {
     }, PWA_UPDATE_CHECK_INTERVAL_MS);
   }
 
-  private _markUpdateAvailable(worker: ServiceWorker): void {
+  private _markUpdateAvailable(
+    worker: ServiceWorker,
+    options: { resetDismissal: boolean }
+  ): void {
+    if (this._registration && this._registration.waiting !== worker) {
+      return;
+    }
+
+    if (worker === this._lastNotifiedWorker) {
+      return;
+    }
+
+    this._detachWaitingWorkerListener();
     this._waitingWorker = worker;
-    this.isBannerDismissed.set(false);
+    this._lastNotifiedWorker = worker;
+
+    const onWaitingWorkerStateChange = (): void => {
+      if (
+        worker.state === 'activating' ||
+        worker.state === 'activated' ||
+        worker.state === 'redundant'
+      ) {
+        if (this._waitingWorker === worker) {
+          this._waitingWorker = null;
+        }
+        this.hasUpdate.set(false);
+        this.isUpdating.set(false);
+        this._detachWaitingWorkerListener();
+      }
+    };
+
+    this._waitingWorkerListenerTarget = worker;
+    this._waitingWorkerStateChangeListener = onWaitingWorkerStateChange;
+    worker.addEventListener('statechange', onWaitingWorkerStateChange);
+
+    if (options.resetDismissal) {
+      this._clearDismissedInSession();
+      this.isBannerDismissed.set(false);
+    }
+
     this.hasUpdate.set(true);
   }
 
@@ -146,17 +226,21 @@ export class PwaService implements OnDestroy {
 
       this._registration = registration;
 
-      // Check if there is an update waiting
+      // Check if there is an update already waiting from a previous navigation
       if (registration.waiting) {
-        this._markUpdateAvailable(registration.waiting);
+        this._markUpdateAvailable(registration.waiting, { resetDismissal: false });
       }
 
       registration.addEventListener('updatefound', () => {
         const newWorker = registration.installing;
         if (newWorker) {
           newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              this._markUpdateAvailable(newWorker);
+            if (
+              newWorker.state === 'installed' &&
+              navigator.serviceWorker.controller &&
+              registration.waiting === newWorker
+            ) {
+              this._markUpdateAvailable(newWorker, { resetDismissal: true });
             }
           });
         }
@@ -180,6 +264,7 @@ export class PwaService implements OnDestroy {
    */
   public async checkForUpdates(force: boolean = false): Promise<boolean> {
     if (!this._registration) return false;
+    if (!force && this.hasUpdate()) return false;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
 
     const now = Date.now();
@@ -199,10 +284,11 @@ export class PwaService implements OnDestroy {
   }
 
   /**
-   * Hides the update notification banner until a newer version is detected.
+   * Hides the update notification banner for the current session until a newer version is detected.
    */
   public dismissBanner(): void {
     this.isBannerDismissed.set(true);
+    this._writeDismissedToSession();
   }
 
   /**
@@ -224,6 +310,15 @@ export class PwaService implements OnDestroy {
   public activateUpdate(): void {
     const worker = this._waitingWorker ?? this._registration?.waiting ?? null;
     if (!worker) return;
+
+    this._clearDismissedInSession();
+
+    if (worker.state === 'activated') {
+      this.hasUpdate.set(false);
+      this._waitingWorker = null;
+      this._detachWaitingWorkerListener();
+      return;
+    }
 
     this._userRequestedUpdate = true;
     this.isUpdating.set(true);
