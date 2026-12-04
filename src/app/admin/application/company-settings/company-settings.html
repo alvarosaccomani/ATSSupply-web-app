@@ -91,17 +91,6 @@
         <div class="col-12 col-md-4 text-md-end d-flex justify-content-md-end gap-2">
           <button
             type="button"
-            class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1 shadow-sm"
-            (click)="initializeDefaultSettings()"
-            [disabled]="!selectedCompanyUuid() || isSaving()"
-            title="Sembrar parámetros estándar faltantes"
-          >
-            <i class="bi bi-magic"></i>
-            <span>Parámetros por Defecto</span>
-          </button>
-
-          <button
-            type="button"
             class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1 shadow-sm px-3"
             (click)="openCreateModal()"
             [disabled]="!selectedCompanyUuid() || isSaving()"
@@ -134,14 +123,6 @@
           No hay configuraciones registradas para el filtro seleccionado en esta empresa.
         </p>
         <div class="d-flex justify-content-center gap-2">
-          <button
-            type="button"
-            class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1 shadow-sm px-3"
-            (click)="initializeDefaultSettings()"
-            [disabled]="!selectedCompanyUuid() || isSaving()"
-          >
-            <i class="bi bi-magic me-1"></i>Inicializar Parámetros por Defecto
-          </button>
           <button
             type="button"
             class="btn btn-outline-primary btn-sm"

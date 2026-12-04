@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { CompaniesService } from '@services/companies';
 import { CompanySettingsService } from '@services/company-settings';
 import { CompanyInterface } from '@interfaces/company';
@@ -18,6 +18,7 @@ import { DATA_TYPES, DataTypeDefinition, getDataTypeByUuid, getDataTypeByCode } 
 export class CompanySettings implements OnInit {
   private companiesService = inject(CompaniesService);
   private companySettingsService = inject(CompanySettingsService);
+  private readonly seededCompanies = new Set<string>();
 
   // Estados reactivos con Signals
   companies = signal<CompanyInterface[]>([]);
@@ -145,7 +146,7 @@ export class CompanySettings implements OnInit {
     this.loadSettings();
   }
 
-  loadSettings(): void {
+  loadSettings(autoSeedMissing: boolean = true): void {
     const cmpUuid = this.selectedCompanyUuid();
     if (!cmpUuid) return;
 
@@ -154,10 +155,25 @@ export class CompanySettings implements OnInit {
 
     this.companySettingsService.getCompanySettings(cmpUuid).subscribe({
       next: (res) => {
-        this.settings.set(res.data || []);
+        if (this.selectedCompanyUuid() !== cmpUuid) {
+          return;
+        }
+
+        const loaded = res.data || [];
+        this.settings.set(loaded);
+
+        if (autoSeedMissing && !this.seededCompanies.has(cmpUuid)) {
+          this.seededCompanies.add(cmpUuid);
+          this._seedMissingDefaults(cmpUuid, loaded);
+          return;
+        }
+
         this.isLoadingSettings.set(false);
       },
-      error: (err) => {
+      error: () => {
+        if (this.selectedCompanyUuid() !== cmpUuid) {
+          return;
+        }
         this.errorMessage.set('Error al cargar las configuraciones de la empresa.');
         this.isLoadingSettings.set(false);
       },
@@ -277,7 +293,7 @@ export class CompanySettings implements OnInit {
             this.successMessage.set('Configuración actualizada con éxito.');
             this.isSaving.set(false);
             this.closeModal();
-            this.loadSettings();
+            this.loadSettings(false);
           },
           error: (err) => {
             this.errorMessage.set(err?.error?.message || 'Error al actualizar configuración.');
@@ -302,7 +318,7 @@ export class CompanySettings implements OnInit {
             this.successMessage.set('Configuración creada con éxito.');
             this.isSaving.set(false);
             this.closeModal();
-            this.loadSettings();
+            this.loadSettings(false);
           },
           error: (err) => {
             this.errorMessage.set(err?.error?.message || 'Error al crear la configuración.');
@@ -326,9 +342,9 @@ export class CompanySettings implements OnInit {
       })
       .subscribe({
         next: () => {
-          this.loadSettings();
+          this.loadSettings(false);
         },
-        error: (err) => {
+        error: () => {
           this.errorMessage.set('Error al conmutar el valor del parámetro.');
         },
       });
@@ -356,7 +372,7 @@ export class CompanySettings implements OnInit {
         this.successMessage.set(`Parámetro "${setting.cmps_parameter}" eliminado.`);
         this.isSaving.set(false);
         this.closeDeleteModal();
-        this.loadSettings();
+        this.loadSettings(false);
       },
       error: (err) => {
         this.errorMessage.set(err?.error?.message || 'Error al eliminar el parámetro.');
@@ -365,41 +381,43 @@ export class CompanySettings implements OnInit {
     });
   }
 
-  // Inicializar configuraciones estándar por defecto que no existan
-  initializeDefaultSettings(): void {
-    const cmpUuid = this.selectedCompanyUuid();
-    if (!cmpUuid) return;
-
-    const currentKeys = new Set(this.settings().map((s) => s.cmps_key.toUpperCase()));
+  // Seed missing default settings once per company without overwriting existing values
+  private _seedMissingDefaults(cmpUuid: string, loaded: CompanySettingInterface[]): void {
+    const currentKeys = new Set(loaded.map((s) => s.cmps_key.toUpperCase()));
     const missing = DEFAULT_COMPANY_SETTINGS.filter(
       (tpl) => !currentKeys.has(tpl.cmps_key.toUpperCase())
     );
 
     if (missing.length === 0) {
-      this.successMessage.set('La empresa ya cuenta con todos los parámetros estándar por defecto.');
+      this.isLoadingSettings.set(false);
       return;
     }
 
-    this.isSaving.set(true);
-    this.errorMessage.set(null);
-    this.successMessage.set(null);
-
     const requests = missing.map((tpl) =>
-      this.companySettingsService.saveCompanySetting({
-        cmp_uuid: cmpUuid,
-        ...tpl,
-      })
+      this.companySettingsService
+        .saveCompanySetting({
+          cmp_uuid: cmpUuid,
+          ...tpl,
+        })
+        .pipe(catchError(() => of(null)))
     );
 
     forkJoin(requests).subscribe({
       next: (results) => {
-        this.successMessage.set(`Se inicializaron ${results.length} configuraciones por defecto.`);
-        this.isSaving.set(false);
-        this.loadSettings();
+        if (this.selectedCompanyUuid() !== cmpUuid) {
+          return;
+        }
+
+        if (results.filter(Boolean).length > 0) {
+          this.loadSettings(false);
+        } else {
+          this.isLoadingSettings.set(false);
+        }
       },
-      error: (err) => {
-        this.errorMessage.set(err?.error?.message || 'Error al inicializar configuraciones por defecto.');
-        this.isSaving.set(false);
+      error: () => {
+        if (this.selectedCompanyUuid() === cmpUuid) {
+          this.isLoadingSettings.set(false);
+        }
       },
     });
   }
