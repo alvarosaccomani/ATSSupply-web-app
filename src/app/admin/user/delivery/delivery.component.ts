@@ -18,6 +18,7 @@ import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
 import { MapComponent, MapMarker } from '@components/map/map';
 import { OrderInterface, OrderStatus } from '@interfaces/order';
+import { CustomerStreetSide } from '@interfaces/customer';
 
 export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE' | 'CUENTA CORRIENTE';
 
@@ -33,6 +34,9 @@ export interface DeliveryOrderItem {
   detailSummary: string;
   notes?: string;
   customerNotes?: string | null;
+  customerBusinessHours?: string | null;
+  customerStreetSide?: CustomerStreetSide | null;
+  requiresInvoice: boolean;
   total: number;
   status: DeliveryStatus;
   hasCredit: boolean;
@@ -531,6 +535,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               detailSummary: summaryParts.join(', ') || 'Sin detalle de ítems',
               notes: ord.ord_notes || '',
               customerNotes: (ord as any).customer?.cus_notes || null,
+              customerBusinessHours: (ord as any).customer?.cus_businesshours || null,
+              customerStreetSide: (ord as any).customer?.cus_streetside || null,
+              requiresInvoice: Boolean(ord.ord_requiresinvoice || (ord as any).customer?.cus_requiresinvoice),
               total: Number(ord.ord_totalamount) || 0,
               status: this._mapToDeliveryStatus(ord.ord_status as OrderStatus),
               hasCredit: Boolean((ord as any).customer?.cus_hascredit),
