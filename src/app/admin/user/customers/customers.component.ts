@@ -46,6 +46,9 @@ export class CustomersComponent implements OnInit {
   private readonly _customerMovementService = inject(CustomerMovementsService);
   private readonly _route = inject(ActivatedRoute);
 
+  readonly isSeller = this._companyContext.isSeller;
+  readonly canCollectPayments = computed<boolean>(() => !this.isSeller());
+
   // Lista de clientes conectada a la API
   readonly customers = signal<CustomerViewItem[]>([]);
   readonly priceTiers = signal<PriceTierInterface[]>([]);
@@ -280,7 +283,9 @@ export class CustomersComponent implements OnInit {
     this.statementError.set(null);
     this.statementSuccess.set(null);
     this.showPaymentForm.set(false);
-    this.paymentAmount.set(customer.currentBalance > 0 ? customer.currentBalance : null);
+    this.paymentAmount.set(
+      this.canCollectPayments() && customer.currentBalance > 0 ? customer.currentBalance : null
+    );
     this.paymentMethod.set('EFECTIVO');
     this.paymentReceipt.set('');
     this.paymentNotes.set('');
@@ -335,12 +340,17 @@ export class CustomersComponent implements OnInit {
   }
 
   public togglePaymentForm(): void {
+    if (!this.canCollectPayments()) {
+      this.showPaymentForm.set(false);
+      return;
+    }
     this.showPaymentForm.update((v) => !v);
     this.statementError.set(null);
     this.statementSuccess.set(null);
   }
 
   public submitPayment(): void {
+    if (!this.canCollectPayments()) return;
     const customer = this.activeStatementCustomer();
     const amount = Number(this.paymentAmount());
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;

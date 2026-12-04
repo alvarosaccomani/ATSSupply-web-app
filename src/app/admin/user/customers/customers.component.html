@@ -313,15 +313,19 @@
 
           <!-- Barra de Acciones del Extracto -->
           <div class="d-flex justify-content-between align-items-center mb-3">
-            <button
-              type="button"
-              class="btn btn-sm rounded-pill px-3 fw-semibold"
-              [ngClass]="showPaymentForm() ? 'btn-outline-secondary' : 'btn-success'"
-              (click)="togglePaymentForm()"
-            >
-              <i class="bi" [ngClass]="showPaymentForm() ? 'bi-x-circle me-1' : 'bi-cash-coin me-1'"></i>
-              {{ showPaymentForm() ? 'Cancelar Cobranza' : '+ Registrar Cobranza / Pago' }}
-            </button>
+            <div>
+              @if (canCollectPayments()) {
+                <button
+                  type="button"
+                  class="btn btn-sm rounded-pill px-3 fw-semibold"
+                  [ngClass]="showPaymentForm() ? 'btn-outline-secondary' : 'btn-success'"
+                  (click)="togglePaymentForm()"
+                >
+                  <i class="bi" [ngClass]="showPaymentForm() ? 'bi-x-circle me-1' : 'bi-cash-coin me-1'"></i>
+                  {{ showPaymentForm() ? 'Cancelar Cobranza' : '+ Registrar Cobranza / Pago' }}
+                </button>
+              }
+            </div>
 
             <button
               type="button"
@@ -335,7 +339,7 @@
           </div>
 
           <!-- Formulario de Cobranza (Desplegable) -->
-          @if (showPaymentForm()) {
+          @if (canCollectPayments() && showPaymentForm()) {
             <div class="card border border-success-subtle bg-light mb-3 p-3 rounded-3 shadow-sm">
               <h6 class="fw-bold text-success mb-2">
                 <i class="bi bi-cash-stack me-1"></i>Asentar Cobranza en Cuenta Corriente
