@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --legacy-peer-deps
 COPY . .
-RUN npm run build --configuration=production
+RUN npm run build:pwa
 
 # Etapa de producción
 FROM nginx:alpine
