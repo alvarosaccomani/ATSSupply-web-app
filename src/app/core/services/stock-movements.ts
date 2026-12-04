@@ -138,4 +138,19 @@ export class StockMovementsService {
       { headers }
     );
   }
+
+  /**
+   * Deletes a stock movement with an audit reason and reverts product stock.
+   */
+  public deleteStockMovement(
+    cmp_uuid: string,
+    stkm_uuid: string,
+    reason: string
+  ): Observable<any> {
+    const headers = new HttpHeaders().set('content-type', 'application/json');
+    return this._http.delete<any>(
+      `${environment.apiUrl}stock-movement/${cmp_uuid}/${stkm_uuid}`,
+      { headers, body: { reason }, params: { reason } }
+    );
+  }
 }
