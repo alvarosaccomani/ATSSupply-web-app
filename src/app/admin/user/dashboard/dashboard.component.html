@@ -92,24 +92,37 @@
       <span class="badge bg-light text-secondary border">{{ isSeller() ? 'Mis Ventas' : 'Jornada Actual' }}</span>
     </div>
     <div class="row g-3 text-center">
-      <div class="col-4">
-        <div class="p-3 rounded-3 bg-light">
+      <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
+        <div class="p-3 rounded-3 bg-light h-100 d-flex flex-column justify-content-center">
           <small class="text-muted d-block">Unidades Vendidas</small>
           <span class="fw-bold fs-4 text-dark">{{ kpiTotalBags() }}</span>
         </div>
       </div>
-      <div class="col-4">
-        <div class="p-3 rounded-3" style="background: #dcfce7;">
+      <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
+        <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-center" style="background: #dcfce7;">
           <small class="text-success d-block">Caja Cobrada (Pagado)</small>
           <span class="fw-bold fs-4 text-success">{{ formatMoney(kpiPaidAmount()) }}</span>
         </div>
       </div>
-      <div class="col-4">
-        <div class="p-3 rounded-3" style="background: #fee2e2;">
+      <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
+        <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-center" style="background: #fee2e2;">
           <small class="text-danger d-block">Pendiente / Cta. Cte.</small>
           <span class="fw-bold fs-4 text-danger">{{ formatMoney(kpiPendingAmount()) }}</span>
         </div>
       </div>
+      @if (isSeller()) {
+        <div class="col-6 col-md-3">
+          <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-center" style="background: #ede9fe;">
+            <small class="fw-semibold d-block" style="color: #6d28d9;">Mi Comisión</small>
+            <span class="fw-bold fs-4" style="color: #5b21b6;">{{ formatMoney(kpiCommissionTotal()) }}</span>
+            <div class="d-flex justify-content-center flex-wrap gap-1 mt-1" style="font-size: 0.72rem;">
+              <span class="text-success fw-semibold">Cobrada: {{ formatMoney(kpiCommissionPaid()) }}</span>
+              <span class="text-muted">•</span>
+              <span class="text-warning-emphasis fw-semibold">Pendiente: {{ formatMoney(kpiCommissionPending()) }}</span>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   </div>
 }

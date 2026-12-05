@@ -21,7 +21,11 @@ import { CompanyMenusService } from '@services/company-menus';
 import { CustomerService } from '@services/customers';
 import { CustomerInterface } from '@interfaces/customer';
 import { MapComponent, MapMarker, HeatPoint } from '@components/map/map';
-import { OrderInterface, OrderStatus as BackendOrderStatus } from '@interfaces/order';
+import {
+  OrderCommissionType,
+  OrderInterface,
+  OrderStatus as BackendOrderStatus
+} from '@interfaces/order';
 import { ProductionOrderInterface } from '@interfaces/production-order';
 import { MachineInterface } from '@interfaces/machine';
 import { ProductInterface } from '@interfaces/product';
@@ -35,7 +39,12 @@ export interface DashboardStockItem {
   minStock: number;
 }
 
-export type OrderStatus = 'PENDIENTE DE ENTREGA' | 'ENTREGADO DEBE' | 'PAGADO' | 'CUENTA CORRIENTE';
+export type OrderStatus =
+  | 'PENDIENTE DE ENTREGA'
+  | 'ENTREGADO DEBE'
+  | 'PAGADO'
+  | 'CUENTA CORRIENTE'
+  | 'CANCELADO';
 
 export interface DashboardOrderItem {
   id: string;
@@ -50,6 +59,10 @@ export interface DashboardOrderItem {
   total: number;
   totalUnits: number;
   status: OrderStatus;
+  rawStatus: BackendOrderStatus | string;
+  commissionType: OrderCommissionType;
+  commissionRate: number;
+  commissionAmount: number;
 }
 
 export interface DashboardProductionLog {
@@ -350,21 +363,40 @@ export class DashboardComponent {
     return filtered;
   });
 
-  // KPIs Financieros y de Despacho Reactivos
+  // KPIs Financieros y de Despacho Reactivos (excluyendo pedidos CANCELADO)
   readonly kpiTotalBags = computed<number>(() =>
-    this.orders().reduce((acc, order) => acc + order.totalUnits, 0)
+    this.orders()
+      .filter((order) => order.rawStatus !== 'CANCELADO')
+      .reduce((acc, order) => acc + order.totalUnits, 0)
   );
 
   readonly kpiPaidAmount = computed<number>(() =>
     this.orders()
-      .filter((order) => order.status === 'PAGADO')
+      .filter((order) => order.rawStatus === 'PAGADO')
       .reduce((acc, order) => acc + order.total, 0)
   );
 
   readonly kpiPendingAmount = computed<number>(() =>
     this.orders()
-      .filter((order) => order.status !== 'PAGADO')
+      .filter((order) => order.rawStatus !== 'PAGADO' && order.rawStatus !== 'CANCELADO')
       .reduce((acc, order) => acc + order.total, 0)
+  );
+
+  // Seller Commission KPIs (excluding CANCELADO orders)
+  readonly kpiCommissionPaid = computed<number>(() =>
+    this.orders()
+      .filter((order) => order.rawStatus === 'PAGADO')
+      .reduce((acc, order) => acc + order.commissionAmount, 0)
+  );
+
+  readonly kpiCommissionPending = computed<number>(() =>
+    this.orders()
+      .filter((order) => order.rawStatus !== 'PAGADO' && order.rawStatus !== 'CANCELADO')
+      .reduce((acc, order) => acc + order.commissionAmount, 0)
+  );
+
+  readonly kpiCommissionTotal = computed<number>(
+    () => this.kpiCommissionPaid() + this.kpiCommissionPending()
   );
 
   constructor() {
@@ -482,7 +514,11 @@ export class DashboardComponent {
                 itemsSummary: summaryParts.join(', ') || 'Sin detalle',
                 total: Number(ord.ord_totalamount) || 0,
                 totalUnits: totalUnits || 0,
-                status: this._mapToDashboardStatus(ord.ord_status as BackendOrderStatus)
+                status: this._mapToDashboardStatus(ord.ord_status as BackendOrderStatus),
+                rawStatus: ord.ord_status,
+                commissionType: (ord.ord_commissiontype || 'NONE') as OrderCommissionType,
+                commissionRate: Number(ord.ord_commissionrate) || 0,
+                commissionAmount: Number(ord.ord_commissionamount) || 0
               };
             });
 
@@ -570,13 +606,20 @@ export class DashboardComponent {
       'PENDIENTE DE ENTREGA': 'badge-pendiente',
       'ENTREGADO DEBE': 'badge-debe',
       'PAGADO': 'badge-pagado',
-      'CUENTA CORRIENTE': 'badge-ctacte'
+      'CUENTA CORRIENTE': 'badge-ctacte',
+      'CANCELADO': 'bg-danger-subtle text-danger border border-danger-subtle'
     };
     return badgeMap[status] ?? 'badge-pendiente';
   }
 
   public formatMoney(amount: number): string {
-    return '$' + amount.toLocaleString('es-AR');
+    return (
+      '$' +
+      amount.toLocaleString('es-AR', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+      })
+    );
   }
 
   private _mapToDashboardStatus(backendStatus: BackendOrderStatus | string): OrderStatus {
@@ -587,6 +630,8 @@ export class DashboardComponent {
         return 'ENTREGADO DEBE';
       case 'CUENTA_CORRIENTE':
         return 'CUENTA CORRIENTE';
+      case 'CANCELADO':
+        return 'CANCELADO';
       default:
         return 'PENDIENTE DE ENTREGA';
     }
