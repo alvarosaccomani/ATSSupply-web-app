@@ -17,6 +17,7 @@ export interface ProductInterface {
   prd_weightorvolume?: number | null;
   prd_currentstock: number;
   prd_minstockalert: number;
+  prd_sellercommission?: number;
   prd_active: boolean;
   prd_createdat?: Date | string;
   prd_updatedat?: Date | string;
