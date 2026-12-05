@@ -163,24 +163,25 @@
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light text-muted small text-uppercase">
           <tr>
-            <th class="ps-4" style="min-width: 240px;">Colaborador</th>
-            <th style="min-width: 200px;">Contacto</th>
-            <th style="min-width: 280px;">Roles Asignados en Empresa</th>
-            <th style="min-width: 150px;">Fecha Incorporación</th>
-            <th class="text-end pe-4" style="min-width: 140px;">Acciones</th>
+            <th class="ps-4" style="min-width: 220px;">Colaborador</th>
+            <th style="min-width: 190px;">Contacto</th>
+            <th style="min-width: 260px;">Roles Asignados en Empresa</th>
+            <th style="min-width: 145px;">Comisión</th>
+            <th style="min-width: 145px;">Fecha Incorporación</th>
+            <th class="text-end pe-4" style="min-width: 190px;">Acciones</th>
           </tr>
         </thead>
         <tbody>
           @if (isLoading()) {
             <tr>
-              <td colspan="5" class="text-center py-5 text-muted">
+              <td colspan="6" class="text-center py-5 text-muted">
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                 <span>Cargando colaboradores del equipo...</span>
               </td>
             </tr>
           } @else if (filteredMembers().length === 0) {
             <tr>
-              <td colspan="5" class="text-center py-5 text-muted">
+              <td colspan="6" class="text-center py-5 text-muted">
                 <i class="bi bi-people fs-1 d-block mb-2 text-secondary opacity-50"></i>
                 <div class="fw-semibold">No se encontraron colaboradores</div>
                 <small class="text-muted">Prueba ajustando los filtros o incorpora a un nuevo integrante.</small>
@@ -256,6 +257,23 @@
                   </div>
                 </td>
 
+                <!-- Comisión de Vendedor -->
+                <td>
+                  @if (hasSellerRole(m)) {
+                    @if (hasActiveCommission(m)) {
+                      <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-semibold">
+                        <i class="bi bi-percent me-1"></i>{{ formatCommissionBadge(m) }}
+                      </span>
+                    } @else {
+                      <span class="badge bg-light text-muted border px-2 py-1 fw-normal">
+                        Sin comisión
+                      </span>
+                    }
+                  } @else {
+                    <span class="text-muted small">—</span>
+                  }
+                </td>
+
                 <!-- Fecha de alta -->
                 <td class="small text-muted">
                   {{ m.firstJoinedAt ? (m.firstJoinedAt | date:'dd/MM/yyyy HH:mm') : '-' }}
@@ -263,16 +281,30 @@
 
                 <!-- Acciones -->
                 <td class="text-end pe-4">
-                  <button
-                    type="button"
-                    class="btn btn-outline-danger btn-sm p-1 px-2"
-                    title="Desvincular colaborador de la empresa"
-                    [disabled]="isSaving() || isCurrentSessionUser(m)"
-                    (click)="confirmUnlink(m)"
-                  >
-                    <i class="bi bi-person-x"></i>
-                    <span class="d-none d-lg-inline ms-1">Desvincular</span>
-                  </button>
+                  <div class="d-inline-flex align-items-center gap-1">
+                    @if (isOwner() && hasSellerRole(m)) {
+                      <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm p-1 px-2"
+                        title="Configurar comisión de vendedor"
+                        [disabled]="isSaving()"
+                        (click)="openCommissionModal(m)"
+                      >
+                        <i class="bi bi-percent"></i>
+                        <span class="d-none d-xl-inline ms-1">Comisión</span>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger btn-sm p-1 px-2"
+                      title="Desvincular colaborador de la empresa"
+                      [disabled]="isSaving() || isCurrentSessionUser(m)"
+                      (click)="confirmUnlink(m)"
+                    >
+                      <i class="bi bi-person-x"></i>
+                      <span class="d-none d-lg-inline ms-1">Desvincular</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             }
@@ -457,6 +489,57 @@
               </div>
             </form>
           }
+
+          @if (isSelectedAddRoleSeller()) {
+            <div class="mt-3 pt-3 border-top">
+              <div class="d-flex align-items-center gap-2 mb-2">
+                <i class="bi bi-percent text-primary"></i>
+                <span class="small fw-bold text-dark">Comisión de Vendedor (opcional)</span>
+              </div>
+              <div class="row g-3">
+                <div class="col-12 col-md-7">
+                  <label class="form-label small fw-semibold">Tipo de comisión</label>
+                  <select
+                    class="form-select form-select-sm"
+                    [ngModel]="addCommissionType()"
+                    (ngModelChange)="onAddCommissionTypeChange($event)"
+                    name="addCommissionType"
+                  >
+                    <option value="NONE">Sin comisión</option>
+                    <option value="PERCENTAGE">Porcentaje sobre venta (%)</option>
+                    <option value="FIXED_PER_UNIT">Precio fijo por unidad ($/u)</option>
+                  </select>
+                </div>
+                @if (addCommissionType() !== 'NONE') {
+                  <div class="col-12 col-md-5">
+                    <label class="form-label small fw-semibold">
+                      {{ addCommissionType() === 'PERCENTAGE' ? 'Porcentaje (%)' : 'Monto por unidad ($)' }}
+                    </label>
+                    <div class="input-group input-group-sm">
+                      @if (addCommissionType() === 'FIXED_PER_UNIT') {
+                        <span class="input-group-text">$</span>
+                      }
+                      <input
+                        type="number"
+                        class="form-control"
+                        min="0"
+                        [attr.max]="addCommissionType() === 'PERCENTAGE' ? 100 : null"
+                        step="0.01"
+                        [ngModel]="addCommissionValue()"
+                        (ngModelChange)="addCommissionValue.set($event)"
+                        name="addCommissionValue"
+                      />
+                      @if (addCommissionType() === 'PERCENTAGE') {
+                        <span class="input-group-text">%</span>
+                      } @else {
+                        <span class="input-group-text">/u</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
         </div>
 
         <div class="modal-footer border-top">
@@ -524,6 +607,256 @@
             } @else {
               <i class="bi bi-person-dash"></i>
               <span>Confirmar Desvinculación Total</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL: CONFIGURAR COMISIÓN DE VENDEDOR -->
+@if (isOwner() && commissionModalMember(); as member) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div
+      class="modal-dialog modal-dialog-centered"
+      [class.modal-lg]="commissionType() === 'FIXED_PER_UNIT' && sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT'"
+    >
+      <div class="modal-content shadow border-0 rounded-3">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-percent text-primary me-2"></i>Configurar Comisión de Vendedor
+          </h5>
+          <button type="button" class="btn-close" (click)="closeCommissionModal()" [disabled]="isSaving()"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          @if (errorMessage()) {
+            <div class="alert alert-danger d-flex align-items-center gap-2 py-2 mb-3 small" role="alert">
+              <i class="bi bi-exclamation-triangle-fill fs-5 text-danger"></i>
+              <div class="flex-grow-1">{{ errorMessage() }}</div>
+            </div>
+          }
+
+          <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-3 mb-3">
+            <div class="member-avatar">
+              {{ getInitials(member.usr_name, member.usr_surname, member.usr_nick) }}
+            </div>
+            <div>
+              <div class="fw-bold text-dark">{{ member.usr_name }} {{ member.usr_surname || '' }}</div>
+              <small class="text-muted">&#64;{{ member.usr_nick }} • {{ member.usr_email }}</small>
+            </div>
+          </div>
+
+          <form (ngSubmit)="submitCommission()">
+            <div class="row g-3">
+              @if (getSellerRoles(member); as sellerRoles) {
+                @if (sellerRoles.length > 1) {
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold">Rol asociado</label>
+                    <select
+                      class="form-select"
+                      [ngModel]="commissionTargetRolUuid()"
+                      (ngModelChange)="onCommissionTargetRoleChange($event)"
+                      name="commissionTargetRolUuid"
+                    >
+                      @for (role of sellerRoles; track role.rol_uuid) {
+                        <option [value]="role.rol_uuid">{{ role.rol_name }}</option>
+                      }
+                    </select>
+                  </div>
+                } @else if (sellerRoles.length === 1) {
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold d-block mb-1">Rol asignado</label>
+                    <span class="badge-role-chip" [ngClass]="getRoleBadgeClass(sellerRoles[0].rol_name)">
+                      <span class="role-text">{{ sellerRoles[0].rol_name }}</span>
+                    </span>
+                  </div>
+                }
+              }
+
+              <div class="col-12">
+                <label class="form-label small fw-semibold">Tipo de comisión</label>
+                <select
+                  class="form-select"
+                  [ngModel]="commissionType()"
+                  (ngModelChange)="onCommissionTypeChange($event)"
+                  name="commissionType"
+                >
+                  <option value="NONE">Sin comisión</option>
+                  <option value="PERCENTAGE">Porcentaje sobre venta (%)</option>
+                  <option value="FIXED_PER_UNIT">Precio fijo por unidad ($/u)</option>
+                </select>
+              </div>
+
+              @if (commissionType() === 'PERCENTAGE') {
+                <div class="col-12">
+                  <label class="form-label small fw-semibold">Porcentaje sobre venta (%)</label>
+                  <div class="input-group">
+                    <input
+                      type="number"
+                      class="form-control"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      [ngModel]="commissionValue()"
+                      (ngModelChange)="commissionValue.set($event)"
+                      name="commissionValue"
+                      required
+                    />
+                    <span class="input-group-text">%</span>
+                  </div>
+                  <small class="text-muted d-block mt-1">
+                    Se calculará como porcentaje sobre el importe total de cada pedido registrado por este vendedor.
+                  </small>
+                </div>
+              }
+
+              @if (commissionType() === 'FIXED_PER_UNIT') {
+                <div class="col-12">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <span class="small fw-semibold text-dark">Esquema de comisión fija</span>
+                    @if (sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT') {
+                      <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                        <i class="bi bi-grid-3x3-gap me-1"></i>Modo empresa: Por vendedor y producto
+                      </span>
+                    } @else {
+                      <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        <i class="bi bi-box-seam me-1"></i>Modo empresa: Por producto
+                      </span>
+                    }
+                  </div>
+
+                  @if (sellerCommissionFixedMode() === 'BY_PRODUCT') {
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                      <i class="bi bi-info-circle me-1"></i>
+                      Se aplica la comisión fija configurada en cada producto del Catálogo.
+                    </div>
+
+                    <label class="form-label small fw-semibold">
+                      Valor por defecto opcional ($/u si un producto tiene $0)
+                    </label>
+                    <div class="input-group">
+                      <span class="input-group-text">$</span>
+                      <input
+                        type="number"
+                        class="form-control"
+                        min="0"
+                        step="0.01"
+                        [ngModel]="commissionValue()"
+                        (ngModelChange)="commissionValue.set($event)"
+                        name="commissionValue"
+                      />
+                      <span class="input-group-text">/ u.</span>
+                    </div>
+                  } @else {
+                    <p class="text-muted small mb-2">
+                      Defina comisiones personalizadas por producto para este vendedor. Deje el campo vacío para heredar la comisión base del catálogo.
+                    </p>
+
+                    @if (sellerProductLoadError()) {
+                      <div class="alert alert-warning py-2 small mb-3">
+                        <i class="bi bi-exclamation-triangle me-1"></i>{{ sellerProductLoadError() }}
+                      </div>
+                    }
+
+                    <div class="border rounded-3 overflow-auto mb-3" style="max-height: 280px;">
+                      <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small sticky-top">
+                          <tr>
+                            <th class="ps-3 py-2">Producto</th>
+                            <th class="text-end py-2" style="width: 150px;">Base producto ($/u)</th>
+                            <th class="pe-3 py-2" style="width: 190px;">Comisión vendedor ($/u)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @if (isLoadingSellerProducts()) {
+                            <tr>
+                              <td colspan="3" class="text-center py-4 text-muted small">
+                                <span class="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+                                Cargando catálogo de productos terminados...
+                              </td>
+                            </tr>
+                          } @else {
+                            @for (row of sellerProductRows(); track row.prd_uuid) {
+                              <tr>
+                                <td class="ps-3">
+                                  <div class="fw-semibold text-dark small">{{ row.prd_name }}</div>
+                                  @if (row.prd_code) {
+                                    <small class="text-muted">{{ row.prd_code }}</small>
+                                  }
+                                </td>
+                                <td class="text-end font-monospace small text-muted">
+                                  ${{ row.baseCommission | number:'1.0-2' }}
+                                </td>
+                                <td class="pe-3">
+                                  <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white">$</span>
+                                    <input
+                                      type="number"
+                                      class="form-control"
+                                      min="0"
+                                      step="0.01"
+                                      placeholder="Hereda base"
+                                      [ngModel]="row.overrideAmount"
+                                      (ngModelChange)="updateSellerProductOverride(row.prd_uuid, $event)"
+                                      [name]="'sellerProductOverride_' + row.prd_uuid"
+                                    />
+                                  </div>
+                                </td>
+                              </tr>
+                            } @empty {
+                              <tr>
+                                <td colspan="3" class="text-center py-3 text-muted small">
+                                  No hay productos terminados activos registrados en el catálogo.
+                                </td>
+                              </tr>
+                            }
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <label class="form-label small fw-semibold">
+                      Valor por defecto opcional ($/u si un producto tiene $0 y sin valor personalizado)
+                    </label>
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">$</span>
+                      <input
+                        type="number"
+                        class="form-control"
+                        min="0"
+                        step="0.01"
+                        [ngModel]="commissionValue()"
+                        (ngModelChange)="commissionValue.set($event)"
+                        name="commissionValue"
+                      />
+                      <span class="input-group-text">/ u.</span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </form>
+        </div>
+
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-outline-secondary" (click)="closeCommissionModal()" [disabled]="isSaving()">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary d-flex align-items-center gap-2"
+            (click)="submitCommission()"
+            [disabled]="isSaving() || isLoadingSellerProducts()"
+          >
+            @if (isSaving()) {
+              <div class="spinner-border spinner-border-sm" role="status"></div>
+              <span>Guardando...</span>
+            } @else {
+              <i class="bi bi-check2"></i>
+              <span>Guardar Comisión</span>
             }
           </button>
         </div>

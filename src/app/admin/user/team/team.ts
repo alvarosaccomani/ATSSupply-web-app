@@ -1,19 +1,38 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { Observable, catchError, forkJoin, of, switchMap } from 'rxjs';
 import { CompanyContextService } from '@services/company-context';
+import { CompanySettingsService } from '@services/company-settings';
+import { ProductService } from '@services/products';
+import { SellerProductCommissionsService } from '@services/seller-product-commissions';
 import { UserRolesCompanyService } from '@services/user-roles-company';
 import { RolesService } from '@services/roles';
 import { UsersService } from '@services/users';
 import { AuthService } from '@services/auth';
-import { UserRolCompanyInterface } from '@interfaces/user-rol-company';
+import { CommissionType, UserRolCompanyInterface } from '@interfaces/user-rol-company';
+import { ProductInterface } from '@interfaces/product';
+import {
+  SellerCommissionFixedMode,
+  SellerProductCommissionInput
+} from '@interfaces/seller-product-commission';
 import { RolInterface } from '@interfaces/rol';
 import { UserInterface } from '@interfaces/user';
+
+export interface SellerProductCommissionRow {
+  prd_uuid: string;
+  prd_code?: string | null;
+  prd_name: string;
+  prd_unitlabel?: string;
+  baseCommission: number;
+  overrideAmount: number | null;
+}
 
 export interface MemberRoleItem {
   rol_uuid: string;
   rol_name: string;
+  commissionType: CommissionType;
+  commissionValue: number;
   usrrolcmp_createdat?: Date | string;
 }
 
@@ -37,6 +56,9 @@ export interface GroupedMember {
 })
 export class Team implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
+  private readonly _companySettingsService = inject(CompanySettingsService);
+  private readonly _productService = inject(ProductService);
+  private readonly _sellerProductCommissionsService = inject(SellerProductCommissionsService);
   private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
   private readonly _rolesService = inject(RolesService);
   private readonly _usersService = inject(UsersService);
@@ -44,6 +66,7 @@ export class Team implements OnInit {
 
   // Contexto y Sesión
   readonly activeCompany = this._companyContext.activeCompany;
+  readonly isOwner = this._companyContext.isOwner;
   readonly currentUser = this._authService.currentUser;
 
   // Estados reactivos
@@ -77,8 +100,30 @@ export class Team implements OnInit {
   readonly existingUsrUuid = signal<string>('');
   readonly existingRolUuid = signal<string>('');
 
+  // Optional seller commission fields for Add Collaborator modal
+  readonly addCommissionType = signal<CommissionType>('NONE');
+  readonly addCommissionValue = signal<number>(0);
+
+  // Seller commission configuration modal state
+  readonly sellerCommissionFixedMode = signal<SellerCommissionFixedMode>('BY_PRODUCT');
+  readonly commissionModalMember = signal<GroupedMember | null>(null);
+  readonly commissionTargetRolUuid = signal<string>('');
+  readonly commissionType = signal<CommissionType>('NONE');
+  readonly commissionValue = signal<number>(0);
+  readonly sellerProductRows = signal<SellerProductCommissionRow[]>([]);
+  readonly isLoadingSellerProducts = signal<boolean>(false);
+  readonly sellerProductLoadError = signal<string | null>(null);
+
   // Confirmación de desvinculación
   readonly memberToUnlink = signal<GroupedMember | null>(null);
+
+  // Whether the currently selected role in the Add Collaborator modal is a seller role
+  readonly isSelectedAddRoleSeller = computed<boolean>(() => {
+    const selectedRolUuid = this.addMode() === 'new' ? this.newRolUuid() : this.existingRolUuid();
+    if (!selectedRolUuid) return false;
+    const role = this.availableRoles().find((r) => r.rol_uuid === selectedRolUuid);
+    return this.isSellerRoleName(role?.rol_name);
+  });
 
   // Agrupación de colaboradores consolidados por usuario
   readonly groupedMembers = computed<GroupedMember[]>(() => {
@@ -92,6 +137,8 @@ export class Team implements OnInit {
       const roleItem: MemberRoleItem = {
         rol_uuid: m.rol_uuid,
         rol_name,
+        commissionType: (m.usrrolcmp_commissiontype || 'NONE') as CommissionType,
+        commissionValue: Number(m.usrrolcmp_commissionvalue || 0),
         usrrolcmp_createdat: m.usrrolcmp_createdat
       };
 
@@ -181,9 +228,33 @@ export class Team implements OnInit {
   }
 
   public loadInitialData(): void {
+    this.loadSellerCommissionFixedMode();
     this.loadRoles();
     this.loadTeam();
     this.loadUsers();
+  }
+
+  public loadSellerCommissionFixedMode(): void {
+    const company = this.activeCompany();
+    if (!company?.cmp_uuid) {
+      this.sellerCommissionFixedMode.set('BY_PRODUCT');
+      return;
+    }
+
+    this._companySettingsService
+      .getCompanySettings(company.cmp_uuid, 'SELLER_COMMISSION_FIXED_MODE')
+      .subscribe({
+        next: (res) => {
+          const setting = (res?.data || []).find(
+            (s) => s.cmps_key === 'SELLER_COMMISSION_FIXED_MODE'
+          );
+          const value = setting?.cmps_value;
+          this.sellerCommissionFixedMode.set(
+            value === 'BY_SELLER_PRODUCT' ? 'BY_SELLER_PRODUCT' : 'BY_PRODUCT'
+          );
+        },
+        error: () => this.sellerCommissionFixedMode.set('BY_PRODUCT')
+      });
   }
 
   public loadRoles(): void {
@@ -316,6 +387,9 @@ export class Team implements OnInit {
     this.newUsrEmail.set('');
     this.newUsrPassword.set('');
     this.existingUsrUuid.set('');
+    this.addCommissionType.set('NONE');
+    this.addCommissionValue.set(0);
+    this.errorMessage.set(null);
     const roles = this.availableRoles();
     if (roles.length > 0) {
       this.newRolUuid.set(roles[0].rol_uuid);
@@ -328,11 +402,48 @@ export class Team implements OnInit {
     this.isAddModalOpen.set(false);
   }
 
+  public onAddCommissionTypeChange(type: CommissionType): void {
+    this.addCommissionType.set(type);
+    if (type === 'NONE') {
+      this.addCommissionValue.set(0);
+    }
+  }
+
+  private _validateCommission(
+    type: CommissionType,
+    rawValue: number
+  ): { valid: boolean; value: number; message?: string } {
+    if (type === 'NONE') {
+      return { valid: true, value: 0 };
+    }
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return { valid: false, value: 0, message: 'El valor de la comisión debe ser mayor o igual a 0.' };
+    }
+    if (type === 'PERCENTAGE' && parsed > 100) {
+      return { valid: false, value: 0, message: 'El porcentaje de comisión no puede superar el 100%.' };
+    }
+    return { valid: true, value: parsed };
+  }
+
   public submitAddCollaborator(): void {
     const company = this.activeCompany();
     if (!company?.cmp_uuid) {
       this.errorMessage.set('No hay una compañía activa seleccionada.');
       return;
+    }
+
+    let commissionPayload: Partial<UserRolCompanyInterface> = {};
+    if (this.isSelectedAddRoleSeller()) {
+      const check = this._validateCommission(this.addCommissionType(), this.addCommissionValue());
+      if (!check.valid) {
+        this.errorMessage.set(check.message || 'Valor de comisión inválido.');
+        return;
+      }
+      commissionPayload = {
+        usrrolcmp_commissiontype: this.addCommissionType(),
+        usrrolcmp_commissionvalue: check.value
+      };
     }
 
     if (this.addMode() === 'new') {
@@ -372,7 +483,8 @@ export class Team implements OnInit {
               .saveUserRolCompany({
                 cmp_uuid: company.cmp_uuid,
                 usr_uuid: createdUser.usr_uuid,
-                rol_uuid
+                rol_uuid,
+                ...commissionPayload
               })
               .subscribe({
                 next: () => {
@@ -410,7 +522,8 @@ export class Team implements OnInit {
         .saveUserRolCompany({
           cmp_uuid: company.cmp_uuid,
           usr_uuid,
-          rol_uuid
+          rol_uuid,
+          ...commissionPayload
         })
         .subscribe({
           next: () => {
@@ -426,6 +539,256 @@ export class Team implements OnInit {
           }
         });
     }
+  }
+
+  public openCommissionModal(member: GroupedMember): void {
+    if (!this.isOwner() || !this.hasSellerRole(member)) return;
+    const targetRole = this.getMemberCommissionRole(member);
+    if (!targetRole) return;
+
+    this.errorMessage.set(null);
+    this.sellerProductRows.set([]);
+    this.sellerProductLoadError.set(null);
+    this.isLoadingSellerProducts.set(false);
+    this.commissionModalMember.set(member);
+    this.commissionTargetRolUuid.set(targetRole.rol_uuid);
+    this.commissionType.set(targetRole.commissionType || 'NONE');
+    this.commissionValue.set(Number(targetRole.commissionValue || 0));
+
+    if (this.sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT') {
+      this.loadSellerProductMatrix(member.usr_uuid);
+    }
+  }
+
+  public loadSellerProductMatrix(usrUuid: string): void {
+    const company = this.activeCompany();
+    if (!company?.cmp_uuid || !usrUuid) return;
+
+    this.isLoadingSellerProducts.set(true);
+    this.sellerProductLoadError.set(null);
+
+    forkJoin({
+      productsRes: this._productService.getProducts(company.cmp_uuid),
+      overridesRes: this._sellerProductCommissionsService
+        .getBySeller(company.cmp_uuid, usrUuid)
+        .pipe(catchError(() => of({ data: [] })))
+    }).subscribe({
+      next: ({ productsRes, overridesRes }) => {
+        const rawProducts: ProductInterface[] = Array.isArray(productsRes)
+          ? productsRes
+          : productsRes?.data || [];
+        const finishedProducts = rawProducts
+          .filter((p) => p.prd_type === 'FINISHED' && p.prd_active !== false)
+          .sort((a, b) => a.prd_name.localeCompare(b.prd_name, 'es'));
+
+        const overrides = overridesRes?.data || [];
+        const overrideMap = new Map<string, number>();
+        for (const item of overrides) {
+          overrideMap.set(item.prd_uuid, Number(item.slrprd_commissionamount));
+        }
+
+        const rows: SellerProductCommissionRow[] = finishedProducts.map((p) => ({
+          prd_uuid: p.prd_uuid,
+          prd_code: p.prd_code,
+          prd_name: p.prd_name,
+          prd_unitlabel: p.prd_unitlabel,
+          baseCommission: Number(p.prd_sellercommission || 0),
+          overrideAmount: overrideMap.has(p.prd_uuid) ? overrideMap.get(p.prd_uuid)! : null
+        }));
+
+        this.sellerProductRows.set(rows);
+        this.isLoadingSellerProducts.set(false);
+      },
+      error: (err) => {
+        console.error('Error al cargar matriz de comisiones por producto:', err);
+        this.sellerProductLoadError.set(
+          'No se pudieron cargar los productos para configurar comisiones personalizadas.'
+        );
+        this.isLoadingSellerProducts.set(false);
+      }
+    });
+  }
+
+  public updateSellerProductOverride(prdUuid: string, rawValue: unknown): void {
+    const isEmpty = rawValue === null || rawValue === undefined || String(rawValue).trim() === '';
+    const parsed = isEmpty ? null : Number(rawValue);
+    this.sellerProductRows.update((rows) =>
+      rows.map((row) =>
+        row.prd_uuid === prdUuid
+          ? {
+              ...row,
+              overrideAmount: parsed !== null && Number.isFinite(parsed) ? parsed : null
+            }
+          : row
+      )
+    );
+  }
+
+  public closeCommissionModal(): void {
+    this.commissionModalMember.set(null);
+    this.sellerProductRows.set([]);
+    this.sellerProductLoadError.set(null);
+    this.isLoadingSellerProducts.set(false);
+  }
+
+  public onCommissionTargetRoleChange(rolUuid: string): void {
+    this.commissionTargetRolUuid.set(rolUuid);
+    const member = this.commissionModalMember();
+    const roleItem = member ? this.getSellerRoles(member).find((r) => r.rol_uuid === rolUuid) : undefined;
+    if (roleItem) {
+      this.commissionType.set(roleItem.commissionType || 'NONE');
+      this.commissionValue.set(Number(roleItem.commissionValue || 0));
+    }
+  }
+
+  public onCommissionTypeChange(type: CommissionType): void {
+    this.commissionType.set(type);
+    if (type === 'NONE') {
+      this.commissionValue.set(0);
+    } else if (
+      type === 'FIXED_PER_UNIT' &&
+      this.sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT' &&
+      this.sellerProductRows().length === 0 &&
+      !this.isLoadingSellerProducts()
+    ) {
+      const member = this.commissionModalMember();
+      if (member) {
+        this.loadSellerProductMatrix(member.usr_uuid);
+      }
+    }
+  }
+
+  public submitCommission(): void {
+    if (!this.isOwner()) return;
+    const company = this.activeCompany();
+    const member = this.commissionModalMember();
+    const rolUuid = this.commissionTargetRolUuid();
+    if (!company?.cmp_uuid || !member || !rolUuid) return;
+    if (!this.getSellerRoles(member).some((r) => r.rol_uuid === rolUuid)) return;
+
+    const type = this.commissionType();
+    const check = this._validateCommission(type, this.commissionValue());
+    if (!check.valid) {
+      this.errorMessage.set(check.message || 'Valor de comisión inválido.');
+      return;
+    }
+
+    const shouldSaveMatrix =
+      type === 'FIXED_PER_UNIT' && this.sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT';
+
+    let matrixPayload: SellerProductCommissionInput[] = [];
+    if (shouldSaveMatrix) {
+      const rows = this.sellerProductRows();
+      const hasInvalidOverride = rows.some(
+        (r) => r.overrideAmount !== null && (!Number.isFinite(r.overrideAmount) || r.overrideAmount < 0)
+      );
+      if (hasInvalidOverride) {
+        this.errorMessage.set(
+          'Los montos de comisión por producto deben ser mayores o iguales a 0.'
+        );
+        return;
+      }
+      matrixPayload = rows.map((r) => ({
+        prd_uuid: r.prd_uuid,
+        slrprd_commissionamount: r.overrideAmount
+      }));
+    }
+
+    this.isSaving.set(true);
+    this.errorMessage.set(null);
+    this.successMessage.set(null);
+
+    const updateRole$ = this._userRolesCompanyService.updateUserRolCompany(
+      company.cmp_uuid,
+      member.usr_uuid,
+      rolUuid,
+      {
+        usrrolcmp_commissiontype: type,
+        usrrolcmp_commissionvalue: check.value
+      }
+    );
+
+    const saveRequest$: Observable<unknown> = shouldSaveMatrix
+      ? updateRole$.pipe(
+          switchMap(() =>
+            this._sellerProductCommissionsService.setBySeller(
+              company.cmp_uuid,
+              member.usr_uuid,
+              matrixPayload
+            )
+          )
+        )
+      : updateRole$;
+
+    saveRequest$.subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.closeCommissionModal();
+        this.successMessage.set(`Comisión actualizada correctamente para ${member.usr_name}.`);
+        this.loadTeam();
+        setTimeout(() => this.successMessage.set(null), 3500);
+      },
+      error: (err) => {
+        this.isSaving.set(false);
+        this.errorMessage.set(
+          err?.error?.message || 'Error al guardar la configuración de comisión.'
+        );
+        console.error('Error al actualizar comisión:', err);
+      }
+    });
+  }
+
+  public isSellerRoleName(roleName?: string): boolean {
+    const name = (roleName || '').toUpperCase();
+    return name.includes('VENDEDOR') || name.includes('SELLER') || name.includes('VENTAS');
+  }
+
+  public hasSellerRole(member: GroupedMember): boolean {
+    return (member.roles || []).some((r) => this.isSellerRoleName(r.rol_name));
+  }
+
+  public getSellerRoles(member: GroupedMember): MemberRoleItem[] {
+    return (member.roles || []).filter((r) => this.isSellerRoleName(r.rol_name));
+  }
+
+  public getMemberCommissionRole(member: GroupedMember): MemberRoleItem | null {
+    const sellerRoles = this.getSellerRoles(member);
+    if (sellerRoles.length === 0) return null;
+    const activeCommissionRole = sellerRoles.find(
+      (r) =>
+        r.commissionType === 'FIXED_PER_UNIT' ||
+        (r.commissionType !== 'NONE' && Number(r.commissionValue || 0) > 0)
+    );
+    return activeCommissionRole || sellerRoles[0];
+  }
+
+  public hasActiveCommission(member: GroupedMember): boolean {
+    const role = this.getMemberCommissionRole(member);
+    if (!role || role.commissionType === 'NONE') return false;
+    if (role.commissionType === 'FIXED_PER_UNIT') return true;
+    return Number(role.commissionValue || 0) > 0;
+  }
+
+  public formatCommissionBadge(member: GroupedMember): string {
+    const role = this.getMemberCommissionRole(member);
+    if (!role || role.commissionType === 'NONE') {
+      return 'Sin comisión';
+    }
+    const val = Number(role.commissionValue || 0);
+    const formattedVal = val.toLocaleString('es-AR', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2
+    });
+    if (role.commissionType === 'PERCENTAGE') {
+      return val > 0 ? `${formattedVal}% s/ venta` : 'Sin comisión';
+    }
+    if (role.commissionType === 'FIXED_PER_UNIT') {
+      if (this.sellerCommissionFixedMode() === 'BY_SELLER_PRODUCT') {
+        return val > 0 ? `Por artículo / $${formattedVal}/u` : 'Fijo por artículo (vendedor)';
+      }
+      return val > 0 ? `Fijo por producto ($${formattedVal}/u)` : 'Fijo por producto';
+    }
+    return 'Sin comisión';
   }
 
   public confirmUnlink(member: GroupedMember): void {
