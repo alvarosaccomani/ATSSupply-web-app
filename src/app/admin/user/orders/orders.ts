@@ -21,6 +21,7 @@ import { OrderInterface, OrderStatus } from '@interfaces/order';
 import { CustomerInterface } from '@interfaces/customer';
 import { ProductInterface } from '@interfaces/product';
 import { OrderHistoryInterface } from '@interfaces/order-history';
+import { UserRolCompanyInterface } from '@interfaces/user-rol-company';
 
 @Component({
   selector: 'app-orders',
@@ -54,7 +55,76 @@ export class Orders implements OnInit {
   readonly rawOrders = signal<OrderInterface[]>([]);
   readonly customers = signal<CustomerInterface[]>([]);
   readonly products = signal<ProductInterface[]>([]);
-  readonly drivers = signal<{ id: string; name: string }[]>([]);
+  readonly rawCompanyMembers = signal<UserRolCompanyInterface[]>([]);
+
+  readonly drivers = computed<{ id: string; name: string }[]>(() => {
+    const driverMap = new Map<string, string>();
+    for (const urc of this.rawCompanyMembers()) {
+      const roleName = (urc.rol_name || urc.rol?.rol_name || '').toLowerCase();
+      const isDriverRole =
+        roleName.includes('chofer') ||
+        roleName.includes('repartidor') ||
+        roleName.includes('driver') ||
+        roleName.includes('logistica') ||
+        roleName.includes('entrega');
+
+      if (isDriverRole && urc.usr_uuid) {
+        const name = urc.usr
+          ? `${urc.usr.usr_name} ${urc.usr.usr_surname || ''}`.trim()
+          : urc.usr_name || 'Chofer';
+        driverMap.set(urc.usr_uuid, name);
+      }
+    }
+
+    for (const ord of this.rawOrders()) {
+      if (ord.usr_uuid_driver && !driverMap.has(ord.usr_uuid_driver)) {
+        const drv = ord.driver;
+        const name = drv?.usr_name
+          ? `${drv.usr_name} ${drv.usr_surname || drv.usr_lastname || ''}`.trim()
+          : 'Chofer';
+        driverMap.set(ord.usr_uuid_driver, name);
+      }
+    }
+
+    return Array.from(driverMap.entries()).map(([id, name]) => ({ id, name }));
+  });
+
+  readonly sellers = computed<{ id: string; name: string }[]>(() => {
+    const sellerMap = new Map<string, string>();
+    const memberNameByUuid = new Map<string, string>();
+
+    for (const urc of this.rawCompanyMembers()) {
+      if (!urc.usr_uuid) continue;
+      const name = urc.usr
+        ? `${urc.usr.usr_name} ${urc.usr.usr_surname || ''}`.trim()
+        : urc.usr_name || 'Vendedor';
+      memberNameByUuid.set(urc.usr_uuid, name);
+
+      const roleName = (urc.rol_name || urc.rol?.rol_name || '').toLowerCase();
+      const isSellerRole =
+        roleName.includes('vendedor') ||
+        roleName.includes('seller') ||
+        roleName.includes('ventas') ||
+        roleName.includes('preventista') ||
+        (urc.usrrolcmp_commissiontype && urc.usrrolcmp_commissiontype !== 'NONE');
+
+      if (isSellerRole) {
+        sellerMap.set(urc.usr_uuid, name);
+      }
+    }
+
+    for (const ord of this.rawOrders()) {
+      if (ord.usr_uuid_seller && !sellerMap.has(ord.usr_uuid_seller)) {
+        const slr = ord.seller;
+        const name = slr?.usr_name
+          ? `${slr.usr_name} ${slr.usr_surname || slr.usr_lastname || ''}`.trim()
+          : memberNameByUuid.get(ord.usr_uuid_seller) || 'Vendedor';
+        sellerMap.set(ord.usr_uuid_seller, name);
+      }
+    }
+
+    return Array.from(sellerMap.entries()).map(([id, name]) => ({ id, name }));
+  });
 
   // Historial de cambios de estado del pedido seleccionado
   readonly orderHistory = signal<OrderHistoryInterface[]>([]);
@@ -67,6 +137,7 @@ export class Orders implements OnInit {
   readonly selectedStatus = signal<string>('');
   readonly selectedCustomerUuid = signal<string>('');
   readonly selectedDriverUuid = signal<string>('');
+  readonly selectedSellerUuid = signal<string>('');
   readonly invoiceFilter = signal<'ALL' | 'WITH_INVOICE' | 'WITHOUT_INVOICE'>('ALL');
   readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
   readonly startDate = signal<string>('');
@@ -88,6 +159,7 @@ export class Orders implements OnInit {
     const status = this.selectedStatus();
     const cusUuid = this.selectedCustomerUuid();
     const driverUuid = this.selectedDriverUuid();
+    const sellerUuid = this.selectedSellerUuid();
     const invoiceMode = this.invoiceFilter();
     const query = this.searchQuery().trim().toLowerCase();
     const dateField = this.dateFilterField();
@@ -100,6 +172,9 @@ export class Orders implements OnInit {
 
       // Filtro por Cliente
       if (cusUuid && ord.cus_uuid !== cusUuid) return false;
+
+      // Filtro por Vendedor (Owner/Admin)
+      if (!this.isSeller() && sellerUuid && ord.usr_uuid_seller !== sellerUuid) return false;
 
       // Filtro por Chofer
       if (driverUuid === 'UNASSIGNED') {
@@ -136,6 +211,7 @@ export class Orders implements OnInit {
         const orderNum = formatOrderNumber(ord).toLowerCase();
         const rawNum = ord.ord_number != null ? String(ord.ord_number) : '';
         const driverName = this.getDriverName(ord).toLowerCase();
+        const sellerName = this.getSellerName(ord).toLowerCase();
         const matches =
           cusName.includes(query) ||
           cusAddress.includes(query) ||
@@ -143,7 +219,8 @@ export class Orders implements OnInit {
           uuid.includes(query) ||
           orderNum.includes(query) ||
           rawNum.includes(query.replace(/^#/, '')) ||
-          driverName.includes(query);
+          driverName.includes(query) ||
+          sellerName.includes(query);
         if (!matches) return false;
       }
 
@@ -174,6 +251,23 @@ export class Orders implements OnInit {
     return this.filteredOrders()
       .filter((o) => o.ord_status !== 'CANCELADO')
       .reduce((sum, o) => sum + this.getOrderTotalUnits(o), 0);
+  });
+
+  // Seller Commission KPIs (excluding CANCELADO orders)
+  readonly kpiCommissionPaid = computed<number>(() => {
+    return this.filteredOrders()
+      .filter((o) => o.ord_status === 'PAGADO')
+      .reduce((sum, o) => sum + Number(o.ord_commissionamount || 0), 0);
+  });
+
+  readonly kpiCommissionPending = computed<number>(() => {
+    return this.filteredOrders()
+      .filter((o) => o.ord_status !== 'PAGADO' && o.ord_status !== 'CANCELADO')
+      .reduce((sum, o) => sum + Number(o.ord_commissionamount || 0), 0);
+  });
+
+  readonly kpiCommissionTotal = computed<number>(() => {
+    return this.kpiCommissionPaid() + this.kpiCommissionPending();
   });
 
   readonly invoiceOrdersCount = computed<number>(() => {
@@ -233,40 +327,10 @@ export class Orders implements OnInit {
   public loadDrivers(cmpUuid: string): void {
     this._userRolesCompanyService.getUserRolesCompany(cmpUuid).subscribe({
       next: (res) => {
-        const driverMap = new Map<string, string>();
-        if (res?.data && Array.isArray(res.data)) {
-          res.data.forEach((urc: any) => {
-            const roleName = (urc.rol_name || urc.rol?.rol_name || '').toLowerCase();
-            const isDriverRole =
-              roleName.includes('chofer') ||
-              roleName.includes('repartidor') ||
-              roleName.includes('driver') ||
-              roleName.includes('logistica') ||
-              roleName.includes('entrega');
-
-            if (isDriverRole && urc.usr_uuid) {
-              const name = urc.usr
-                ? `${urc.usr.usr_name} ${urc.usr.usr_surname || ''}`.trim()
-                : urc.usr_name || 'Chofer';
-              driverMap.set(urc.usr_uuid, name);
-            }
-          });
-        }
-
-        // Include any drivers already referenced on loaded orders
-        this.rawOrders().forEach((ord) => {
-          if (ord.usr_uuid_driver && !driverMap.has(ord.usr_uuid_driver)) {
-            const drv = ord.driver;
-            const name = drv?.usr_name
-              ? `${drv.usr_name} ${drv.usr_surname || drv.usr_lastname || ''}`.trim()
-              : 'Chofer';
-            driverMap.set(ord.usr_uuid_driver, name);
-          }
-        });
-
-        this.drivers.set(Array.from(driverMap.entries()).map(([id, name]) => ({ id, name })));
+        const list = Array.isArray(res?.data) ? res.data : [];
+        this.rawCompanyMembers.set(list);
       },
-      error: (err) => console.warn('Aviso: no se pudieron cargar choferes:', err)
+      error: (err) => console.warn('Aviso: no se pudieron cargar colaboradores:', err)
     });
   }
 
@@ -281,6 +345,8 @@ export class Orders implements OnInit {
         return;
       }
       filters.usr_uuid_seller = sellerUuid;
+    } else if (this.selectedSellerUuid()) {
+      filters.usr_uuid_seller = this.selectedSellerUuid();
     }
 
     if (this.selectedStatus()) filters.status = this.selectedStatus();
@@ -327,6 +393,7 @@ export class Orders implements OnInit {
     this.selectedStatus.set('');
     this.selectedCustomerUuid.set('');
     this.selectedDriverUuid.set('');
+    this.selectedSellerUuid.set('');
     this.invoiceFilter.set('ALL');
     this.startDate.set('');
     this.endDate.set('');
@@ -507,6 +574,48 @@ export class Orders implements OnInit {
       return found ? found.name : 'Chofer asignado';
     }
     return 'Sin asignar';
+  }
+
+  public getSellerName(order: OrderInterface): string {
+    if (order.seller?.usr_name) {
+      return `${order.seller.usr_name} ${order.seller.usr_surname || order.seller.usr_lastname || ''}`.trim();
+    }
+    if (order.usr_uuid_seller) {
+      const found = this.sellers().find((s) => s.id === order.usr_uuid_seller);
+      if (found) return found.name;
+      const member = this.rawCompanyMembers().find((m) => m.usr_uuid === order.usr_uuid_seller);
+      if (member) {
+        return member.usr
+          ? `${member.usr.usr_name} ${member.usr.usr_surname || ''}`.trim()
+          : member.usr_name || 'Vendedor';
+      }
+      return 'Vendedor';
+    }
+    return 'Sin asignar';
+  }
+
+  public formatCommissionRule(ord?: OrderInterface | null): string {
+    if (!ord || !ord.ord_commissiontype || ord.ord_commissiontype === 'NONE') {
+      return '—';
+    }
+    const rate = Number(ord.ord_commissionrate || 0);
+    if (ord.ord_commissiontype === 'FIXED_PER_UNIT' && rate === 0) {
+      return 'Por artículo';
+    }
+    if (rate <= 0) {
+      return '—';
+    }
+    const formattedRate = rate.toLocaleString('es-AR', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2
+    });
+    if (ord.ord_commissiontype === 'PERCENTAGE') {
+      return `${formattedRate}%`;
+    }
+    if (ord.ord_commissiontype === 'FIXED_PER_UNIT') {
+      return `$${formattedRate}/u`;
+    }
+    return '—';
   }
 
   public getOrderTotalUnits(order: OrderInterface): number {
