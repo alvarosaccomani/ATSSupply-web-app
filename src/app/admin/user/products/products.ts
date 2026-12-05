@@ -64,6 +64,7 @@ export class Products implements OnInit {
   readonly formWeightOrVolume = signal<number | null>(null);
   readonly formStock = signal<number>(0);
   readonly formMinStock = signal<number>(20);
+  readonly formSellerCommission = signal<number>(0);
   readonly formActive = signal<boolean>(true);
   readonly formTierPrices = signal<TierPriceFormItem[]>([]);
   readonly formRecipeItems = signal<RecipeFormItem[]>([]);
@@ -180,6 +181,7 @@ export class Products implements OnInit {
     this.formWeightOrVolume.set(null);
     this.formStock.set(0);
     this.formMinStock.set(20);
+    this.formSellerCommission.set(0);
     this.formActive.set(true);
 
     // Inicializar precios por cada categoría
@@ -208,6 +210,7 @@ export class Products implements OnInit {
     this.formWeightOrVolume.set(product.prd_weightorvolume || null);
     this.formStock.set(product.prd_currentstock || 0);
     this.formMinStock.set(product.prd_minstockalert || 20);
+    this.formSellerCommission.set(Number(product.prd_sellercommission || 0));
     this.formActive.set(product.prd_active !== false);
 
     // Mapear precios asignados
@@ -319,6 +322,13 @@ export class Products implements OnInit {
       return;
     }
 
+    const sellerCommission =
+      this.formType() === 'FINISHED' ? Number(this.formSellerCommission() ?? 0) : 0;
+    if (!Number.isFinite(sellerCommission) || sellerCommission < 0) {
+      this.errorMessage.set('La comisión fija por unidad debe ser mayor o igual a 0.');
+      return;
+    }
+
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
     this.isSaving.set(true);
     this.errorMessage.set(null);
@@ -332,6 +342,7 @@ export class Products implements OnInit {
       prd_weightorvolume: this.formWeightOrVolume(),
       prd_currentstock: Number(this.formStock()) || 0,
       prd_minstockalert: Number(this.formMinStock()) || 0,
+      prd_sellercommission: sellerCommission,
       prd_active: this.formActive(),
       prices: this.formTierPrices()
         .filter((t) => t.price > 0)
