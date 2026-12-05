@@ -10,6 +10,8 @@ export type OrderStatus =
 
 export type DriverAssignmentMode = 'ADMIN_ONLY' | 'DRIVER_SELF_CLAIM' | 'BOTH';
 
+export type OrderCommissionType = 'NONE' | 'PERCENTAGE' | 'FIXED_PER_UNIT';
+
 export interface OrderDriverInterface {
   usr_uuid: string;
   usr_name?: string;
@@ -33,10 +35,14 @@ export interface OrderInterface {
   ord_totalamount: number;
   ord_paidamount?: number;
   ord_requiresinvoice?: boolean;
+  ord_commissiontype?: OrderCommissionType;
+  ord_commissionrate?: number;
+  ord_commissionamount?: number;
   ord_notes?: string | null;
   ord_createdat?: Date | string;
   ord_updatedat?: Date | string;
   customer?: CustomerInterface;
+  seller?: OrderDriverInterface | null;
   driver?: OrderDriverInterface | null;
   details?: OrderDetailInterface[];
 }
