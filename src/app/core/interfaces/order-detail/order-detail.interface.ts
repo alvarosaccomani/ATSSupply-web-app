@@ -6,6 +6,8 @@ export interface OrderDetailInterface {
   ordd_quantity: number;
   ordd_unitprice: number;
   ordd_subtotal: number;
+  ordd_commissionunitamount?: number;
+  ordd_commissionamount?: number;
   ordd_createdat?: Date | string;
   ordd_updatedat?: Date | string;
 }
