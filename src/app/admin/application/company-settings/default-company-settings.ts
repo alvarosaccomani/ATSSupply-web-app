@@ -34,6 +34,16 @@ export const DEFAULT_COMPANY_SETTINGS: DefaultCompanySettingTemplate[] = [
     cmps_group: 'OPERACIONES'
   },
   {
+    cmps_key: 'SELLER_COMMISSION_FIXED_MODE',
+    cmps_parameter: 'Modo de Comisión Fija por Artículo',
+    cmps_description: 'Define dónde se configura la comisión fija por unidad para vendedores: única por producto (BY_PRODUCT) o personalizada por vendedor y producto (BY_SELLER_PRODUCT).',
+    cmps_value: 'BY_PRODUCT',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: 'BY_PRODUCT,BY_SELLER_PRODUCT',
+    cmps_group: 'OPERACIONES'
+  },
+  {
     cmps_key: 'DEFAULT_PRICE_TIER',
     cmps_parameter: 'Lista de Precios Predeterminada',
     cmps_description: 'Categoría de precio sugerida al dar de alta nuevos clientes (ej: Categoría A / Mostrador).',
