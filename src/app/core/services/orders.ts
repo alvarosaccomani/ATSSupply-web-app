@@ -9,6 +9,84 @@ import {
   OrderSingleResultInterface,
   OrderUpdateInput
 } from '@interfaces/order';
+import { ProductInterface } from '@interfaces/product';
+
+export interface OrderStockDeficitItem {
+  prd_uuid: string;
+  productName: string;
+  requested: number;
+  covered: number;
+  missing: number;
+}
+
+export interface OrderStockDeficitInfo {
+  status: 'COVERED' | 'PARTIAL' | 'NO_STOCK';
+  totalMissing: number;
+  items: OrderStockDeficitItem[];
+}
+
+/**
+ * Computes FIFO stock coverage for pending delivery orders against physical camera stock.
+ */
+export function computeOrdersStockDeficit(
+  orders: OrderInterface[],
+  products: ProductInterface[]
+): Record<string, OrderStockDeficitInfo> {
+  const result: Record<string, OrderStockDeficitInfo> = {};
+  const virtualStock = new Map<string, number>();
+  const productNames = new Map<string, string>();
+
+  for (const p of products || []) {
+    if (p.prd_uuid) {
+      virtualStock.set(p.prd_uuid, Math.max(0, Number(p.prd_currentstock) || 0));
+      productNames.set(p.prd_uuid, p.prd_name || 'Producto');
+    }
+  }
+
+  const pendingOrders = (orders || [])
+    .filter((o) => o.ord_status === 'PENDIENTE_DE_ENTREGA')
+    .sort((a, b) => {
+      const dateA = String(a.ord_scheduleddate || a.ord_orderdate || a.ord_createdat || '');
+      const dateB = String(b.ord_scheduleddate || b.ord_orderdate || b.ord_createdat || '');
+      return dateA.localeCompare(dateB);
+    });
+
+  for (const order of pendingOrders) {
+    const items: OrderStockDeficitItem[] = [];
+    let totalCovered = 0;
+    let totalMissing = 0;
+
+    for (const detail of order.details || []) {
+      const requested = Math.max(0, Number(detail.ordd_quantity) || 0);
+      const available = virtualStock.get(detail.prd_uuid) ?? 0;
+      const covered = Math.min(available, requested);
+      const missing = Math.max(0, requested - covered);
+      virtualStock.set(detail.prd_uuid, Math.max(0, available - covered));
+
+      totalCovered += covered;
+      totalMissing += missing;
+
+      items.push({
+        prd_uuid: detail.prd_uuid,
+        productName: (detail as any).product?.prd_name || productNames.get(detail.prd_uuid) || 'Producto',
+        requested,
+        covered,
+        missing
+      });
+    }
+
+    const status: 'COVERED' | 'PARTIAL' | 'NO_STOCK' =
+      totalMissing === 0 ? 'COVERED' : totalCovered === 0 ? 'NO_STOCK' : 'PARTIAL';
+
+    result[order.ord_uuid] = {
+      status,
+      totalMissing,
+      items
+    };
+  }
+
+  return result;
+}
 
 export interface OrderFilters {
   status?: string;
