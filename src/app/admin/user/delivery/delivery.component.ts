@@ -12,12 +12,14 @@ import { ProductService } from '@services/products';
 import { CompanyContextService } from '@services/company-context';
 import { OfflineSyncService } from '@services/offline-sync';
 import { StockMovementsService } from '@services/stock-movements';
+import { ProductionOrderService } from '@services/production-orders';
 import { CompanySettingsService } from '@services/company-settings';
 import { UserRolesCompanyService } from '@services/user-roles-company';
 import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
 import { MapComponent, MapMarker } from '@components/map/map';
 import { DriverAssignmentMode, OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
+import { ProductInterface } from '@interfaces/product';
 import { CustomerStreetSide } from '@interfaces/customer';
 
 export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE' | 'CUENTA CORRIENTE';
@@ -56,6 +58,7 @@ export interface DeliveryOrderItem {
   hasCredit: boolean;
   driverUuid?: string | null;
   driverName?: string | null;
+  updatedAt?: string | null;
   items: DeliveryOrderItemLine[];
 }
 
@@ -63,6 +66,27 @@ export interface TruckLoadItem {
   productId: string;
   productName: string;
   totalBags: number;
+}
+
+export interface TruckRemainingItem {
+  productId: string;
+  productName: string;
+  loaded: number;
+  delivered: number;
+  remainingInTruck: number;
+  neededForPending: number;
+  shortfallInTruck: number;
+  cameraStock: number;
+  cameraShortfall: number;
+  cameraHasEnough: boolean;
+  qtyToProduce: number;
+}
+
+export interface TruckOrderCoverageInfo {
+  status: 'COVERED' | 'PARTIAL' | 'NO_STOCK';
+  totalMissing: number;
+  totalCovered: number;
+  totalRequested: number;
 }
 
 @Component({
@@ -81,6 +105,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   private readonly _companyContext = inject(CompanyContextService);
   private readonly _offlineSync = inject(OfflineSyncService);
   private readonly _stockMovementsService = inject(StockMovementsService);
+  private readonly _productionOrderService = inject(ProductionOrderService);
   private readonly _companySettingsService = inject(CompanySettingsService);
   private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
   private readonly _authService = inject(AuthService);
@@ -160,6 +185,12 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
   // Estado de despacho del camión en el día
   readonly isTruckDispatched = signal<boolean>(false);
+  readonly truckLoadedItems = signal<Record<string, number>>({});
+  readonly dispatchedAt = signal<string | null>(null);
+  readonly cameraProducts = signal<ProductInterface[]>([]);
+  readonly isOnline = computed<boolean>(() => this._offlineSync.isOnline());
+  readonly creatingProdOrderIds = signal<Set<string>>(new Set());
+  readonly createdProdOrderIds = signal<Set<string>>(new Set());
 
   // Modal para liquidar regreso
   readonly isReconcileModalOpen = signal<boolean>(false);
@@ -317,9 +348,164 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     return this.truckLoadSummary().filter((item) => item.totalBags > 0);
   });
 
+  // Live truck remaining stock vs pending deliveries and camera availability
+  readonly truckRemainingSummary = computed<TruckRemainingItem[]>(() => {
+    if (!this.isTruckDispatched()) return [];
+    const loadedMap = this.truckLoadedItems();
+    if (Object.keys(loadedMap).length === 0) return [];
+
+    const dispatchTs = this.dispatchedAt() ? new Date(this.dispatchedAt()!).getTime() : NaN;
+    const deliveredMap: Record<string, number> = {};
+    for (const order of this.completedDeliveries()) {
+      const orderTs = order.updatedAt ? new Date(order.updatedAt).getTime() : NaN;
+      const includeDelivery =
+        Number.isNaN(dispatchTs) || Number.isNaN(orderTs) || orderTs >= dispatchTs;
+      if (!includeDelivery) continue;
+      for (const item of order.items) {
+        deliveredMap[item.productId] = (deliveredMap[item.productId] || 0) + item.qty;
+      }
+    }
+
+    const neededMap: Record<string, number> = {};
+    for (const order of this.pendingDeliveries()) {
+      for (const item of order.items) {
+        neededMap[item.productId] = (neededMap[item.productId] || 0) + item.qty;
+      }
+    }
+
+    const camMap = new Map<string, ProductInterface>();
+    for (const p of this.cameraProducts()) {
+      camMap.set(p.prd_uuid, p);
+    }
+
+    return this.products()
+      .map((p) => {
+        const loaded = Math.max(0, Number(loadedMap[p.id]) || 0);
+        const delivered = Math.max(0, Number(deliveredMap[p.id]) || 0);
+        const remainingInTruck = Math.max(0, loaded - delivered);
+        const neededForPending = Math.max(0, Number(neededMap[p.id]) || 0);
+        const shortfallInTruck = Math.max(0, neededForPending - remainingInTruck);
+
+        const camProd = camMap.get(p.id);
+        const cameraStock = Math.max(0, Number(camProd?.prd_currentstock) || 0);
+        const cameraShortfall = Math.max(0, Number(camProd?.prd_shortfall) || 0);
+        const cameraHasEnough = cameraStock >= shortfallInTruck && cameraShortfall === 0;
+        const qtyToProduce = cameraHasEnough
+          ? 0
+          : Math.max(cameraShortfall, shortfallInTruck - cameraStock, 1);
+
+        return {
+          productId: p.id,
+          productName: p.name,
+          loaded,
+          delivered,
+          remainingInTruck,
+          neededForPending,
+          shortfallInTruck,
+          cameraStock,
+          cameraShortfall,
+          cameraHasEnough,
+          qtyToProduce
+        };
+      })
+      .filter((item) => item.loaded > 0 || item.neededForPending > 0);
+  });
+
+  readonly hasTruckShortfall = computed<boolean>(() =>
+    this.truckRemainingSummary().some((item) => item.shortfallInTruck > 0)
+  );
+
+  // Per-order coverage walking pendingDeliveries() in exact current route order
+  readonly truckCoverageMap = computed<Record<string, TruckOrderCoverageInfo>>(() => {
+    if (!this.isTruckDispatched()) return {};
+    const summary = this.truckRemainingSummary();
+    if (summary.length === 0) return {};
+
+    const remaining = new Map<string, number>();
+    for (const item of summary) {
+      remaining.set(item.productId, item.remainingInTruck);
+    }
+
+    const coverage: Record<string, TruckOrderCoverageInfo> = {};
+    for (const order of this.pendingDeliveries()) {
+      let totalRequested = 0;
+      let totalCovered = 0;
+      let totalMissing = 0;
+
+      for (const item of order.items) {
+        const req = Math.max(0, Number(item.qty) || 0);
+        const avail = remaining.get(item.productId) ?? 0;
+        const cov = Math.min(avail, req);
+        const miss = Math.max(0, req - cov);
+        remaining.set(item.productId, Math.max(0, avail - cov));
+
+        totalRequested += req;
+        totalCovered += cov;
+        totalMissing += miss;
+      }
+
+      const status: 'COVERED' | 'PARTIAL' | 'NO_STOCK' =
+        totalMissing === 0 ? 'COVERED' : totalCovered === 0 ? 'NO_STOCK' : 'PARTIAL';
+
+      coverage[order.id] = {
+        status,
+        totalMissing,
+        totalCovered,
+        totalRequested
+      };
+    }
+
+    return coverage;
+  });
+
   readonly totalTruckBags = computed<number>(() =>
     this.truckLoadSummary().reduce((acc, item) => acc + item.totalBags, 0)
   );
+
+  readonly dispatchStockShortfalls = computed<
+    { productId: string; productName: string; needed: number; cameraStock: number; missing: number }[]
+  >(() => {
+    const camProducts = this.cameraProducts();
+    if (camProducts.length === 0) return [];
+
+    const camMap = new Map<string, ProductInterface>();
+    for (const p of camProducts) {
+      camMap.set(p.prd_uuid, p);
+    }
+
+    const shortfalls: {
+      productId: string;
+      productName: string;
+      needed: number;
+      cameraStock: number;
+      missing: number;
+    }[] = [];
+
+    for (const item of this.truckLoadSummary()) {
+      if (item.totalBags <= 0) continue;
+      const camProd = camMap.get(item.productId);
+      const cameraStock = Math.max(0, Number(camProd?.prd_currentstock) || 0);
+      if (cameraStock <= 0 || cameraStock < item.totalBags) {
+        shortfalls.push({
+          productId: item.productId,
+          productName: item.productName,
+          needed: item.totalBags,
+          cameraStock,
+          missing: Math.max(0, item.totalBags - cameraStock)
+        });
+      }
+    }
+
+    return shortfalls;
+  });
+
+  readonly canDispatchTruck = computed<boolean>(
+    () => this.totalTruckBags() > 0 && this.dispatchStockShortfalls().length === 0
+  );
+
+  public isOrderBlockedByNoStock(orderId: string): boolean {
+    return this.truckCoverageMap()[orderId]?.status === 'NO_STOCK';
+  }
 
   readonly totalPendingAmount = computed<number>(() =>
     this.pendingDeliveries().reduce((acc, o) => acc + o.total, 0)
@@ -607,6 +793,89 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     });
   }
 
+  public loadCameraProducts(cmp_uuid: string): void {
+    this._productService.getProducts(cmp_uuid).subscribe({
+      next: (res) => {
+        if (res?.data && Array.isArray(res.data)) {
+          const finished = res.data.filter((p) => p.prd_type === 'FINISHED' && p.prd_active !== false);
+          this.cameraProducts.set(finished);
+          const prods: DeliveryProductCatalogItem[] = finished.map((p) => ({
+            id: p.prd_uuid,
+            name: p.prd_name,
+            prices: (p.prices || []).map((pr) => ({
+              prct_uuid: pr.prct_uuid,
+              price: Number(pr.prdprc_price) || 0
+            }))
+          }));
+          this.products.set(prods);
+        }
+      },
+      error: (err) => console.warn('Error al cargar productos:', err)
+    });
+  }
+
+  public isCreatingProdOrder(productId: string): boolean {
+    return this.creatingProdOrderIds().has(productId);
+  }
+
+  public isProdOrderCreated(productId: string): boolean {
+    return this.createdProdOrderIds().has(productId);
+  }
+
+  public createProductionOrderFromDelivery(item: TruckRemainingItem): void {
+    const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const usr_uuid = this.currentUserUuid();
+    if (!cmp_uuid || !usr_uuid || item.qtyToProduce <= 0) return;
+    if (this.isCreatingProdOrder(item.productId) || this.isProdOrderCreated(item.productId)) return;
+
+    this.creatingProdOrderIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(item.productId);
+      return next;
+    });
+    this.errorMessage.set(null);
+
+    this._productionOrderService
+      .saveProductionOrder({
+        cmp_uuid,
+        prd_uuid: item.productId,
+        usr_uuid,
+        prdord_producedqty: item.qtyToProduce,
+        prdord_wasteqty: 0,
+        prdord_status: 'IN_PROGRESS',
+        mch_uuid: null,
+        prdord_notes: 'Generada desde reparto por faltante de stock en recorrido'
+      })
+      .subscribe({
+        next: () => {
+          this.creatingProdOrderIds.update((prev) => {
+            const next = new Set(prev);
+            next.delete(item.productId);
+            return next;
+          });
+          this.createdProdOrderIds.update((prev) => {
+            const next = new Set(prev);
+            next.add(item.productId);
+            return next;
+          });
+          this._showSuccessFeedback(
+            'ONLINE',
+            `Orden de producción creada para ${item.productName} (${item.qtyToProduce} u.).`
+          );
+        },
+        error: (err) => {
+          this.creatingProdOrderIds.update((prev) => {
+            const next = new Set(prev);
+            next.delete(item.productId);
+            return next;
+          });
+          this.errorMessage.set(
+            err?.error?.message || 'No se pudo crear la orden de producción.'
+          );
+        }
+      });
+  }
+
   public loadDeliveryData(): void {
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     if (!cmp_uuid) {
@@ -617,24 +886,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
 
     // Cargar Catálogo de Productos
-    this._productService.getProducts(cmp_uuid).subscribe({
-      next: (res) => {
-        if (res?.data && Array.isArray(res.data)) {
-          const prods: DeliveryProductCatalogItem[] = res.data
-            .filter((p) => p.prd_type === 'FINISHED' && p.prd_active !== false)
-            .map((p) => ({
-              id: p.prd_uuid,
-              name: p.prd_name,
-              prices: (p.prices || []).map((pr) => ({
-                prct_uuid: pr.prct_uuid,
-                price: Number(pr.prdprc_price) || 0
-              }))
-            }));
-          this.products.set(prods);
-        }
-      },
-      error: (err) => console.warn('Error al cargar productos:', err)
-    });
+    this.loadCameraProducts(cmp_uuid);
 
     // Cargar Pedidos de la Empresa
     this._orderService.getOrders(cmp_uuid).subscribe({
@@ -676,6 +928,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               hasCredit: Boolean((ord as any).customer?.cus_hascredit),
               driverUuid: ord.usr_uuid_driver || null,
               driverName,
+              updatedAt: ord.ord_updatedat ? String(ord.ord_updatedat) : null,
               items: rawDetails.map((d: any) => ({
                 productId: d.prd_uuid,
                 productName: d.product?.prd_name || 'Bolsa',
@@ -795,6 +1048,14 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       next: (res) => {
         if (res?.success && res.data) {
           this.isTruckDispatched.set(res.data.isDispatched);
+          this.dispatchedAt.set(res.data.dispatchedAt || null);
+          const loadedMap: Record<string, number> = {};
+          if (res.data.isDispatched && Array.isArray(res.data.loadedItems)) {
+            for (const item of res.data.loadedItems) {
+              loadedMap[item.prd_uuid] = (loadedMap[item.prd_uuid] || 0) + (Number(item.loadedQty) || 0);
+            }
+          }
+          this.truckLoadedItems.set(loadedMap);
           const key = `ats_truck_dispatched_${cmp_uuid}_${effectiveDriver || 'default'}`;
           if (res.data.isDispatched) {
             localStorage.setItem(key, 'true');
@@ -1008,6 +1269,13 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
   // Despachar Carga de Camioneta (Descuenta de Cámara en modo ON_TRUCK_LOAD)
   public dispatchTruck(): void {
+    if (!this.canDispatchTruck()) {
+      this.errorMessage.set(
+        'No se puede despachar la camioneta: el stock disponible en cámara es insuficiente para cubrir la carga.'
+      );
+      return;
+    }
+
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     const items = this.truckLoadSummary()
       .filter((i) => i.totalBags > 0)
@@ -1024,8 +1292,17 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       next: () => {
         this.isActionProcessing.set(false);
         this.isTruckDispatched.set(true);
+        this.dispatchedAt.set(new Date().toISOString());
+        const loadedMap: Record<string, number> = {};
+        for (const item of items) {
+          loadedMap[item.prd_uuid] = (loadedMap[item.prd_uuid] || 0) + item.quantity;
+        }
+        this.truckLoadedItems.set(loadedMap);
         const key = `ats_truck_dispatched_${cmp_uuid}_${effectiveDriver || 'default'}`;
         localStorage.setItem(key, 'true');
+        if (this.isOnline()) {
+          this.loadCameraProducts(cmp_uuid);
+        }
         this._showSuccessFeedback(
           'ONLINE',
           '¡Camioneta despachada! El stock de estiba ha sido descontado de la cámara.'
@@ -1049,6 +1326,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
   // Abrir Modal de Modificación / Reprogramación / Cobro en Reparto
   public openEditOrderModal(order: DeliveryOrderItem): void {
+    if (this.isOrderBlockedByNoStock(order.id)) return;
     this.editingOrder.set(order);
     this.editDraftItems.set(order.items.map((item) => ({ ...item })));
     this.editScheduledDate.set(order.scheduledDate || getLocalDateYmd());
@@ -1157,6 +1435,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     const order = this.editingOrder();
     if (!cmp_uuid || !order) return;
+    if (this.isOrderBlockedByNoStock(order.id)) return;
 
     if (!this._offlineSync.isOnline()) {
       this.editErrorMessage.set(
@@ -1227,6 +1506,8 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       next: () => {
         this.isActionProcessing.set(false);
         this.isTruckDispatched.set(false);
+        this.truckLoadedItems.set({});
+        this.dispatchedAt.set(null);
         const key = `ats_truck_dispatched_${cmp_uuid}_${effectiveDriver || 'default'}`;
         localStorage.removeItem(key);
         this.closeReconcileModal();
@@ -1245,6 +1526,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
   }
 
   public markDeliveryStatus(orderId: string, status: DeliveryStatus): void {
+    if (this.isOrderBlockedByNoStock(orderId)) return;
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     if (!cmp_uuid) return;
 
@@ -1252,8 +1534,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     const previousStatus = previousOrder?.status;
 
     // Actualización optimista en memoria
+    const nowIso = new Date().toISOString();
     this.orders.update((list) =>
-      list.map((order) => (order.id === orderId ? { ...order, status } : order))
+      list.map((order) => (order.id === orderId ? { ...order, status, updatedAt: nowIso } : order))
     );
 
     // Mapeo a convención del backend
@@ -1270,6 +1553,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
     this._orderService.updateOrder(cmp_uuid, orderId, { ord_status: backendStatus }).subscribe({
       next: () => {
+        if (this.isOnline()) {
+          this.loadCameraProducts(cmp_uuid);
+        }
         this._showSuccessFeedback('ONLINE', `Entrega registrada exitosamente como "${status}".`);
       },
       error: (err) => {

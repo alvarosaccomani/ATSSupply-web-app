@@ -145,6 +145,78 @@
           }
         </div>
 
+        <!-- Cobertura en Vivo de Camioneta (Despachada) -->
+        @if (isTruckDispatched() && truckRemainingSummary().length > 0) {
+          <div class="p-2 bg-light rounded-3 border mb-3 small">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold text-dark" style="font-size: 0.72rem;">
+                <i class="bi bi-box-seam text-primary me-1"></i>STOCK EN CAMIONETA
+              </span>
+              @if (hasTruckShortfall()) {
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.65rem;">
+                  Faltante en ruta
+                </span>
+              } @else {
+                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">
+                  Cubierto
+                </span>
+              }
+            </div>
+            <div class="d-flex flex-column gap-2">
+              @for (item of truckRemainingSummary(); track item.productId) {
+                <div class="p-2 bg-white rounded-2 border">
+                  <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold text-dark text-truncate me-1">{{ item.productName }}</span>
+                    <span
+                      class="badge"
+                      [ngClass]="item.shortfallInTruck > 0 ? 'bg-danger' : 'bg-success'"
+                    >
+                      Quedan {{ item.remainingInTruck }} u.
+                    </span>
+                  </div>
+                  <div class="text-muted mt-1" style="font-size: 0.7rem;">
+                    Cargado: {{ item.loaded }} | Entregado: {{ item.delivered }} | Pendiente: {{ item.neededForPending }}
+                  </div>
+                  @if (item.shortfallInTruck > 0) {
+                    <div class="text-danger fw-semibold mt-1" style="font-size: 0.72rem;">
+                      <i class="bi bi-exclamation-triangle-fill me-1"></i>Faltan {{ item.shortfallInTruck }} u. en camioneta
+                    </div>
+                    @if (isOnline()) {
+                      @if (item.cameraHasEnough) {
+                        <div class="mt-1 p-1 px-2 rounded-2 bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;">
+                          <i class="bi bi-snow me-1"></i>En cámara: {{ item.cameraStock }} u. — Volver a cargar para próximo recorrido
+                        </div>
+                      } @else {
+                        <div class="mt-1 p-2 rounded-2 bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.7rem;">
+                          <div class="fw-semibold mb-1">
+                            <i class="bi bi-exclamation-octagon-fill me-1"></i>Sin stock en cámara — Faltan {{ item.qtyToProduce }} u.
+                          </div>
+                          <button
+                            type="button"
+                            class="btn btn-danger btn-sm w-100 py-1 fw-semibold"
+                            style="font-size: 0.72rem;"
+                            [disabled]="isCreatingProdOrder(item.productId) || isProdOrderCreated(item.productId)"
+                            (click)="createProductionOrderFromDelivery(item)"
+                          >
+                            @if (isCreatingProdOrder(item.productId)) {
+                              <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                              Creando orden...
+                            } @else if (isProdOrderCreated(item.productId)) {
+                              <i class="bi bi-check-circle-fill me-1"></i>Orden de Producción Creada
+                            } @else {
+                              <i class="bi bi-gear-fill me-1"></i>Armar Orden de Producción ({{ item.qtyToProduce }} u.)
+                            }
+                          </button>
+                        </div>
+                      }
+                    }
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+
         <!-- Resumen de Métricas de Ruta -->
         <div class="p-3 bg-light rounded-3 small mb-3">
           <div class="d-flex justify-content-between align-items-center mb-1">
@@ -165,10 +237,22 @@
         @if (stockDeductionMode() === 'ON_TRUCK_LOAD') {
           <div class="d-grid gap-2 border-top pt-3">
             @if (!isTruckDispatched()) {
+              @if (dispatchStockShortfalls().length > 0) {
+                <div class="p-2 rounded-3 bg-danger-subtle text-danger border border-danger-subtle small" style="font-size: 0.74rem;">
+                  <div class="fw-bold mb-1">
+                    <i class="bi bi-exclamation-octagon-fill me-1"></i>Stock insuficiente en cámara para despachar:
+                  </div>
+                  @for (sf of dispatchStockShortfalls(); track sf.productId) {
+                    <div>
+                      • {{ sf.productName }}: en cámara {{ sf.cameraStock }} u. / requerido {{ sf.needed }} u.
+                    </div>
+                  }
+                </div>
+              }
               <button
                 type="button"
                 class="btn btn-primary d-flex align-items-center justify-content-center gap-2 shadow-sm py-2"
-                [disabled]="totalTruckBags() === 0 || isActionProcessing()"
+                [disabled]="!canDispatchTruck() || isActionProcessing()"
                 (click)="dispatchTruck()"
               >
                 @if (isActionProcessing()) {
@@ -494,8 +578,10 @@
           <div
             class="ats-card delivery-card p-3 p-lg-4"
             [class.border-primary]="selectedOrderForMap() === order.id || isOrderSelected(order.id)"
+            [class.border-warning]="truckCoverageMap()[order.id]?.status === 'PARTIAL' && selectedOrderForMap() !== order.id && !isOrderSelected(order.id)"
+            [class.border-danger]="truckCoverageMap()[order.id]?.status === 'NO_STOCK' && selectedOrderForMap() !== order.id && !isOrderSelected(order.id)"
             [class.closest-delivery-card]="closestPendingDelivery()?.order?.id === order.id"
-            [style.border-width.px]="selectedOrderForMap() === order.id || isOrderSelected(order.id) ? 2 : 1"
+            [style.border-width.px]="selectedOrderForMap() === order.id || isOrderSelected(order.id) || truckCoverageMap()[order.id]?.status === 'PARTIAL' || truckCoverageMap()[order.id]?.status === 'NO_STOCK' ? 2 : 1"
           >
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-2 mb-2">
               <div>
@@ -539,6 +625,17 @@
                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold" style="font-size: 0.65rem;">
                       <i class="bi bi-file-earmark-text-fill me-1"></i>FACTURA
                     </span>
+                  }
+                  @if (truckCoverageMap()[order.id]; as cov) {
+                    @if (cov.status === 'PARTIAL') {
+                      <span class="badge bg-warning-subtle text-warning-emphasis border border-warning fw-semibold" style="font-size: 0.65rem;">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Parcial en camioneta (-{{ cov.totalMissing }} u.)
+                      </span>
+                    } @else if (cov.status === 'NO_STOCK') {
+                      <span class="badge bg-danger text-white fw-semibold" style="font-size: 0.65rem;">
+                        <i class="bi bi-x-octagon-fill me-1"></i>Sin bolsas — Próximo recorrido
+                      </span>
+                    }
                   }
                 </div>
                 <div class="text-muted small mt-1 d-flex flex-wrap align-items-center gap-2">
@@ -631,7 +728,7 @@
                 >
                   <option value="">Sin chofer</option>
                   @for (d of drivers(); track d.id) {
-                    <option [value]="d.id">{{ d.name }}</option>
+                    <option [value]="d.id" [selected]="d.id === order.driverUuid">{{ d.name }}</option>
                   }
                 </select>
               </div>
@@ -672,10 +769,16 @@
                 }
               </button>
             } @else {
+              @if (isOrderBlockedByNoStock(order.id)) {
+                <div class="w-100 text-danger small fw-semibold" style="font-size: 0.74rem;">
+                  <i class="bi bi-x-octagon-fill me-1"></i>Sin stock en camioneta — reservado para el próximo recorrido.
+                </div>
+              }
               <button
                 type="button"
                 class="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center gap-1 py-2 px-3"
                 title="Modificar bolsas, reprogramar fecha o cobrar"
+                [disabled]="isOrderBlockedByNoStock(order.id)"
                 (click)="openEditOrderModal(order)"
               >
                 <i class="bi bi-pencil-square"></i>
@@ -687,6 +790,7 @@
                 <button
                   type="button"
                   class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-2 shadow-sm py-2"
+                  [disabled]="isOrderBlockedByNoStock(order.id)"
                   (click)="markDeliveryStatus(order.id, 'CUENTA CORRIENTE')"
                 >
                   <i class="bi bi-check2-circle fs-5"></i>
@@ -698,6 +802,7 @@
                 <button
                   type="button"
                   class="btn btn-success btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                  [disabled]="isOrderBlockedByNoStock(order.id)"
                   (click)="markDeliveryStatus(order.id, 'PAGADO')"
                 >
                   <i class="bi bi-cash-stack fs-5"></i>
@@ -707,6 +812,7 @@
                 <button
                   type="button"
                   class="btn btn-warning btn-sm text-dark flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                  [disabled]="isOrderBlockedByNoStock(order.id)"
                   (click)="markDeliveryStatus(order.id, 'ENTREGADO DEBE')"
                 >
                   <i class="bi bi-clock-history fs-5"></i>
