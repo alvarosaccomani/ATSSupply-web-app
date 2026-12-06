@@ -39,6 +39,8 @@ export interface PosProduct {
   id: string;
   name: string;
   stock: number;
+  reservedStock: number;
+  availableStock: number;
   prices: Record<PriceTierCode, number>;
 }
 
@@ -102,6 +104,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   // Company drivers and configurable driver assignment mode
   readonly drivers = signal<{ id: string; name: string }[]>([]);
   readonly driverAssignmentMode = signal<DriverAssignmentMode>('ADMIN_ONLY');
+  readonly allowNegativeStock = signal<boolean>(false);
   readonly selectedDriverUuid = signal<string>('');
   readonly showDriverSelector = computed<boolean>(
     () => this.driverAssignmentMode() !== 'DRIVER_SELF_CLAIM' && this.drivers().length > 0
@@ -157,13 +160,13 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   readonly isStockExceeded = computed<boolean>(() => {
     const quantities = this.draftQuantities();
-    return this.products().some((p) => (quantities[p.id] || 0) > p.stock);
+    return this.products().some((p) => (quantities[p.id] || 0) > p.availableStock);
   });
 
   readonly canSubmit = computed<boolean>(
     () =>
       this.totalBags() > 0 &&
-      !this.isStockExceeded() &&
+      (!this.isStockExceeded() || this.allowNegativeStock()) &&
       !!this.selectedCustomerId() &&
       !this.isSubmitting()
   );
@@ -240,6 +243,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     });
 
     this._loadDriverAssignmentMode(cmp_uuid);
+    this._loadAllowNegativeStock(cmp_uuid);
     this._loadDrivers(cmp_uuid);
 
     // Cargar Clientes
@@ -330,10 +334,15 @@ export class NewOrderComponent implements OnInit, OnDestroy {
           }
         }
       }
+      const stock = Number(p.prd_currentstock) || 0;
+      const reservedStock = Number(p.prd_reservedstock || 0);
+      const availableStock = Number(p.prd_availablestock ?? p.prd_currentstock ?? 0);
       return {
         id: p.prd_uuid,
         name: p.prd_name,
-        stock: Number(p.prd_currentstock) || 0,
+        stock,
+        reservedStock,
+        availableStock,
         prices: priceMap
       };
     });
@@ -363,6 +372,17 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         }
       },
       error: () => this.driverAssignmentMode.set('ADMIN_ONLY')
+    });
+  }
+
+  private _loadAllowNegativeStock(cmp_uuid: string): void {
+    this._companySettingsService.getCompanySettings(cmp_uuid, 'ALLOW_NEGATIVE_STOCK').subscribe({
+      next: (res) => {
+        const setting = (res.data || []).find((s) => s.cmps_key === 'ALLOW_NEGATIVE_STOCK');
+        const val = String(setting?.cmps_value ?? '').trim().toLowerCase();
+        this.allowNegativeStock.set(val === 'true' || val === '1');
+      },
+      error: () => this.allowNegativeStock.set(false)
     });
   }
 
