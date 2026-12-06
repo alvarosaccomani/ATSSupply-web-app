@@ -166,15 +166,32 @@
               }
             </td>
             <td class="text-end">
-              <span
-                class="badge fs-6"
-                [class.bg-danger]="(product.prd_currentstock || 0) <= (product.prd_minstockalert || 0)"
-                [class.bg-light]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
-                [class.text-dark]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
-                [class.border]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
-              >
-                {{ product.prd_currentstock }} u.
-              </span>
+              <div class="d-flex flex-column align-items-end gap-1">
+                <span
+                  class="badge fs-6"
+                  [class.bg-danger]="(product.prd_currentstock || 0) <= (product.prd_minstockalert || 0)"
+                  [class.bg-light]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
+                  [class.text-dark]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
+                  [class.border]="(product.prd_currentstock || 0) > (product.prd_minstockalert || 0)"
+                  title="Stock físico en cámara"
+                >
+                  Físico: {{ product.prd_currentstock }} u.
+                </span>
+                @if ((product.prd_reservedstock || 0) > 0) {
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">
+                    Reservado: {{ product.prd_reservedstock }} u.
+                  </span>
+                }
+                @if ((product.prd_shortfall || 0) > 0) {
+                  <span class="badge bg-danger text-white" style="font-size: 0.68rem;">
+                    Faltan {{ product.prd_shortfall }} u.
+                  </span>
+                } @else if (product.prd_availablestock !== undefined) {
+                  <span class="text-muted" style="font-size: 0.7rem;">
+                    Disponible: <strong>{{ product.prd_availablestock }} u.</strong>
+                  </span>
+                }
+              </div>
             </td>
             <td class="text-end text-muted small">
               {{ product.prd_minstockalert || 0 }} u.
