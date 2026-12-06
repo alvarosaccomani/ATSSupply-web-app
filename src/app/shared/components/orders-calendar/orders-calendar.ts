@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { OrderInterface } from '@interfaces/order';
 import {
+  OrderStockDeficitInfo,
   extractScheduledDateYmd,
   formatOrderNumber,
   formatYmdToDisplay,
@@ -45,6 +46,7 @@ const MONTH_NAMES_ES = [
 })
 export class OrdersCalendar {
   readonly orders = input<OrderInterface[]>([]);
+  readonly deficitMap = input<Record<string, OrderStockDeficitInfo>>({});
   readonly orderSelect = output<OrderInterface>();
 
   readonly weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
