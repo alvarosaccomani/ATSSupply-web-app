@@ -256,6 +256,15 @@
         >
           Sin Factura
         </button>
+        <button
+          type="button"
+          class="btn btn-sm rounded-pill px-3 py-0 fw-semibold"
+          style="font-size: 0.75rem; height: 26px;"
+          [ngClass]="onlyDeficitFilter() ? 'btn-danger text-white' : 'btn-outline-danger'"
+          (click)="onlyDeficitFilter.set(!onlyDeficitFilter())"
+        >
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>Para Producir ({{ deficitOrdersCount() }})
+        </button>
       </div>
 
       <!-- Filtros por Vendedor (solo Admin/Owner) y Chofer -->
@@ -306,6 +315,7 @@
   @if (activeViewMode() === 'CALENDAR') {
     <app-orders-calendar
       [orders]="filteredOrders()"
+      [deficitMap]="orderDeficitMap()"
       (orderSelect)="openDetailModal($event)"
     ></app-orders-calendar>
   } @else {
@@ -344,7 +354,10 @@
             </tr>
           } @else {
             @for (ord of filteredOrders(); track ord.ord_uuid) {
-              <tr>
+              <tr
+                [class.table-warning]="orderDeficitMap()[ord.ord_uuid]?.status === 'PARTIAL'"
+                [class.table-danger]="orderDeficitMap()[ord.ord_uuid]?.status === 'NO_STOCK'"
+              >
                 <!-- N° de Pedido -->
                 <td class="ps-3">
                   <div class="d-flex align-items-center gap-1 flex-wrap">
@@ -359,6 +372,17 @@
                       >
                         <i class="bi bi-file-earmark-text-fill me-1"></i>Factura
                       </span>
+                    }
+                    @if (orderDeficitMap()[ord.ord_uuid]; as def) {
+                      @if (def.status === 'PARTIAL' || def.status === 'NO_STOCK') {
+                        <span
+                          class="badge"
+                          style="font-size: 0.62rem;"
+                          [ngClass]="def.status === 'NO_STOCK' ? 'bg-danger text-white' : 'bg-warning text-dark'"
+                        >
+                          Producir (-{{ def.totalMissing }} u.)
+                        </span>
+                      }
                     }
                   </div>
                 </td>

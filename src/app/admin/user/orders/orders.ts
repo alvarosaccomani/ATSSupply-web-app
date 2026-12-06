@@ -7,6 +7,8 @@ import { AuthService } from '@services/auth';
 import {
   OrderService,
   OrderFilters,
+  OrderStockDeficitInfo,
+  computeOrdersStockDeficit,
   extractScheduledDateYmd,
   formatOrderNumber,
   formatYmdToDisplay,
@@ -139,6 +141,7 @@ export class Orders implements OnInit {
   readonly selectedDriverUuid = signal<string>('');
   readonly selectedSellerUuid = signal<string>('');
   readonly invoiceFilter = signal<'ALL' | 'WITH_INVOICE' | 'WITHOUT_INVOICE'>('ALL');
+  readonly onlyDeficitFilter = signal<boolean>(false);
   readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
   readonly startDate = signal<string>('');
   readonly endDate = signal<string>('');
@@ -153,6 +156,18 @@ export class Orders implements OnInit {
   readonly isCancelModalOpen = signal<boolean>(false);
   readonly orderToCancel = signal<OrderInterface | null>(null);
 
+  // Déficit FIFO por pedido pendiente
+  readonly orderDeficitMap = computed<Record<string, OrderStockDeficitInfo>>(() =>
+    computeOrdersStockDeficit(this.rawOrders(), this.products())
+  );
+
+  readonly deficitOrdersCount = computed<number>(
+    () =>
+      Object.values(this.orderDeficitMap()).filter(
+        (d) => d.status === 'PARTIAL' || d.status === 'NO_STOCK'
+      ).length
+  );
+
   // Pedidos filtrados localmente
   readonly filteredOrders = computed<OrderInterface[]>(() => {
     const list = this.rawOrders();
@@ -161,12 +176,20 @@ export class Orders implements OnInit {
     const driverUuid = this.selectedDriverUuid();
     const sellerUuid = this.selectedSellerUuid();
     const invoiceMode = this.invoiceFilter();
+    const onlyDeficit = this.onlyDeficitFilter();
+    const deficitMap = this.orderDeficitMap();
     const query = this.searchQuery().trim().toLowerCase();
     const dateField = this.dateFilterField();
     const start = this.startDate();
     const end = this.endDate();
 
     return list.filter((ord) => {
+      // Filtro rápido: Para Producir (déficit de stock)
+      if (onlyDeficit) {
+        const def = deficitMap[ord.ord_uuid];
+        if (!def || (def.status !== 'PARTIAL' && def.status !== 'NO_STOCK')) return false;
+      }
+
       // Filtro por Estado
       if (status && ord.ord_status !== status) return false;
 
