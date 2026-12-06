@@ -1,10 +1,104 @@
+<!-- Alertas: Faltante por Pedidos y Órdenes de Producción Pendientes -->
+@if (shortfallProducts().length > 0 || pendingOrders().length > 0) {
+  <div class="row g-4 mb-4">
+    @if (shortfallProducts().length > 0) {
+      <div class="col-12" [class.col-lg-6]="pendingOrders().length > 0">
+        <div class="ats-card p-3 p-lg-4 border-danger h-100">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-bold text-danger mb-0">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>Faltante por Pedidos
+            </h6>
+            <span class="badge bg-danger">{{ shortfallProducts().length }} producto(s)</span>
+          </div>
+          <div class="d-flex flex-column gap-2">
+            @for (prod of shortfallProducts(); track prod.prd_uuid) {
+              <div class="p-2 px-3 rounded-3 bg-danger-subtle border border-danger-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="fw-bold text-dark small">{{ prod.prd_name }}</div>
+                  <div class="text-muted" style="font-size: 0.74rem;">
+                    Cámara: <strong>{{ prod.prd_currentstock }} u.</strong> •
+                    Reservado: <strong>{{ prod.prd_reservedstock || 0 }} u.</strong> •
+                    <span class="text-danger fw-bold">Faltante: {{ prod.prd_shortfall }} u.</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm fw-semibold"
+                  (click)="prefillShortfallBatch(prod)"
+                >
+                  <i class="bi bi-lightning-charge-fill me-1"></i>Cargar lote ({{ prod.prd_shortfall }} u.)
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (pendingOrders().length > 0) {
+      <div class="col-12" [class.col-lg-6]="shortfallProducts().length > 0">
+        <div class="ats-card p-3 p-lg-4 border-warning h-100">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-bold text-warning-emphasis mb-0">
+              <i class="bi bi-hourglass-split me-1"></i>Órdenes de Producción Pendientes
+            </h6>
+            <span class="badge bg-warning text-dark">{{ pendingOrders().length }} en curso</span>
+          </div>
+          <div class="d-flex flex-column gap-2">
+            @for (ord of pendingOrders(); track ord.prdord_uuid) {
+              <div
+                class="p-2 px-3 rounded-3 border d-flex flex-wrap justify-content-between align-items-center gap-2"
+                [ngClass]="completingOrderUuid() === ord.prdord_uuid ? 'bg-primary-subtle border-primary' : 'bg-light'"
+              >
+                <div>
+                  <div class="fw-bold text-dark small">
+                    {{ getProductName(ord.prd_uuid) }}
+                    <span class="badge bg-warning text-dark ms-1">{{ ord.prdord_producedqty }} u.</span>
+                  </div>
+                  @if (ord.prdord_notes) {
+                    <div class="text-muted" style="font-size: 0.72rem;">{{ ord.prdord_notes }}</div>
+                  }
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm fw-semibold"
+                  [ngClass]="completingOrderUuid() === ord.prdord_uuid ? 'btn-primary' : 'btn-outline-primary'"
+                  (click)="startCompletingOrder(ord)"
+                >
+                  <i class="bi bi-check2-circle me-1"></i>Completar Lote
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}
+
 <div class="row g-4 mb-4">
   <!-- Columna 1: Registro de Lote de Producción -->
   <div class="col-12 col-lg-6">
     <div class="ats-card p-3 p-lg-4">
-      <h6 class="fw-bold mb-3 text-primary">
-        <i class="bi bi-plus-circle-fill me-1"></i>Registrar Parte de Producción
-      </h6>
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0 text-primary">
+          <i class="bi bi-plus-circle-fill me-1"></i>
+          @if (completingOrderUuid()) {
+            Completar Orden de Producción Pendiente
+          } @else {
+            Registrar Parte de Producción
+          }
+        </h6>
+        @if (completingOrderUuid()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary py-0 px-2"
+            (click)="cancelCompletingOrder()"
+          >
+            Cancelar
+          </button>
+        }
+      </div>
 
       @if (errorMessage()) {
         <div class="alert alert-danger alert-dismissible fade show small py-2 mb-3" role="alert">

@@ -58,11 +58,20 @@ export class ProductionComponent implements OnInit {
   // Historial de lotes del día
   readonly productionLogs = signal<ProductionBatchLog[]>([]);
 
+  // Órdenes de producción pendientes (IN_PROGRESS)
+  readonly pendingOrders = signal<ProductionOrderInterface[]>([]);
+  readonly completingOrderUuid = signal<string | null>(null);
+
   // Formulario reactivo
   readonly selectedMachineUuid = signal<string>('');
   readonly selectedProductId = signal<string>('');
   readonly batchQty = signal<number>(100);
   readonly wasteQty = signal<number>(0);
+
+  // Productos terminados con faltante por pedidos pendientes
+  readonly shortfallProducts = computed<ProductInterface[]>(() =>
+    this.products().filter((p) => (Number(p.prd_shortfall) || 0) > 0)
+  );
 
   // Computed Signals
   readonly selectedProduct = computed<ProductInterface | undefined>(() =>
@@ -195,7 +204,11 @@ export class ProductionComponent implements OnInit {
     this._productionOrderService.getProductionOrders(cmpUuid).subscribe({
       next: (res) => {
         const list: ProductionOrderInterface[] = Array.isArray(res) ? res : res?.data || [];
-        const mappedLogs: ProductionBatchLog[] = list.map((order) => {
+        const inProgress = list.filter((order) => order.prdord_status === 'IN_PROGRESS');
+        this.pendingOrders.set(inProgress);
+
+        const completed = list.filter((order) => order.prdord_status !== 'IN_PROGRESS');
+        const mappedLogs: ProductionBatchLog[] = completed.map((order) => {
           const rawDate = order.prdord_productiondate || order.prdord_createdat;
           const orderDate = rawDate ? new Date(rawDate) : new Date();
           const time = `${String(orderDate.getHours()).padStart(2, '0')}:${String(orderDate.getMinutes()).padStart(2, '0')}`;
@@ -218,6 +231,32 @@ export class ProductionComponent implements OnInit {
     });
   }
 
+  public getProductName(prdUuid: string): string {
+    return this.products().find((p) => p.prd_uuid === prdUuid)?.prd_name || 'Producto';
+  }
+
+  public startCompletingOrder(order: ProductionOrderInterface): void {
+    this.completingOrderUuid.set(order.prdord_uuid);
+    this.selectedProductId.set(order.prd_uuid);
+    this.batchQty.set(Math.max(1, Number(order.prdord_producedqty) || 1));
+    this.wasteQty.set(0);
+    this.errorMessage.set(null);
+    this.batchSuccessMessage.set(null);
+  }
+
+  public cancelCompletingOrder(): void {
+    this.completingOrderUuid.set(null);
+  }
+
+  public prefillShortfallBatch(product: ProductInterface): void {
+    this.completingOrderUuid.set(null);
+    this.selectedProductId.set(product.prd_uuid);
+    this.batchQty.set(Math.max(1, Number(product.prd_shortfall) || 1));
+    this.wasteQty.set(0);
+    this.errorMessage.set(null);
+    this.batchSuccessMessage.set(null);
+  }
+
   /**
    * Asienta una orden de producción completada en la API y actualiza el stock.
    */
@@ -233,31 +272,51 @@ export class ProductionComponent implements OnInit {
     const mchUuid = this.selectedMachineUuid() || undefined;
     const machineName = this.selectedMachine()?.mch_name || 'Línea General';
     const consumed = this.totalConsumedSupplies();
+    const completingId = this.completingOrderUuid();
 
     this.isSubmitting.set(true);
     this.errorMessage.set(null);
 
-    const payload: Partial<ProductionOrderInterface> = {
-      cmp_uuid: cmpUuid,
-      mch_uuid: mchUuid,
-      prd_uuid: prd.prd_uuid,
-      prdord_producedqty: qty,
-      prdord_wasteqty: waste,
-      prdord_status: 'COMPLETED',
-      prdord_notes: `Lote producido en ${machineName}`
-    };
+    const request$ = completingId
+      ? this._productionOrderService.updateProductionOrder(cmpUuid, completingId, {
+          mch_uuid: mchUuid ?? null,
+          prdord_producedqty: qty,
+          prdord_wasteqty: waste,
+          prdord_status: 'COMPLETED',
+          prdord_notes: `Lote completado en ${machineName}`
+        })
+      : this._productionOrderService.saveProductionOrder({
+          cmp_uuid: cmpUuid,
+          mch_uuid: mchUuid,
+          prd_uuid: prd.prd_uuid,
+          prdord_producedqty: qty,
+          prdord_wasteqty: waste,
+          prdord_status: 'COMPLETED',
+          prdord_notes: `Lote producido en ${machineName}`
+        });
 
-    this._productionOrderService.saveProductionOrder(payload).subscribe({
+    request$.subscribe({
       next: (res) => {
         this.isSubmitting.set(false);
+        this.completingOrderUuid.set(null);
+
+        if (completingId) {
+          this.pendingOrders.update((list) => list.filter((o) => o.prdord_uuid !== completingId));
+        }
 
         // 1. Sumar a stock local y recargar productos
         this.products.update((list) =>
-          list.map((p) =>
-            p.prd_uuid === prd.prd_uuid
-              ? { ...p, prd_currentstock: (p.prd_currentstock || 0) + qty }
-              : p
-          )
+          list.map((p) => {
+            if (p.prd_uuid !== prd.prd_uuid) return p;
+            const newStock = (Number(p.prd_currentstock) || 0) + qty;
+            const reserved = Number(p.prd_reservedstock) || 0;
+            return {
+              ...p,
+              prd_currentstock: newStock,
+              prd_availablestock: Math.max(0, newStock - reserved),
+              prd_shortfall: Math.max(0, reserved - newStock)
+            };
+          })
         );
 
         // 2. Descontar insumos utilizados si hay coincidencia
@@ -276,7 +335,7 @@ export class ProductionComponent implements OnInit {
         const now = new Date();
         const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const newLog: ProductionBatchLog = {
-          id: (res?.data as any)?.prdord_uuid || 'lot-' + Date.now(),
+          id: (res?.data as any)?.prdord_uuid || completingId || 'lot-' + Date.now(),
           machine: machineName,
           productName: prd.prd_name,
           qty,
@@ -288,7 +347,9 @@ export class ProductionComponent implements OnInit {
 
         // 4. Feedback al operario
         this.batchSuccessMessage.set(
-          `¡Lote de ${qty} u. (${prd.prd_name}) registrado y sumado al stock! Insumos descontados: ${consumed} u.`
+          completingId
+            ? `¡Orden de producción completada (${qty} u. de ${prd.prd_name}) y sumada al stock!`
+            : `¡Lote de ${qty} u. (${prd.prd_name}) registrado y sumado al stock! Insumos descontados: ${consumed} u.`
         );
         this.batchQty.set(100);
         this.wasteQty.set(0);
