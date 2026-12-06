@@ -88,6 +88,7 @@ export class StockMovementsService {
       isDispatched: boolean;
       lastMovementType: string | null;
       dispatchedAt: string | null;
+      loadedItems?: Array<{ prd_uuid: string; loadedQty: number }>;
     };
   }> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
@@ -101,6 +102,7 @@ export class StockMovementsService {
         isDispatched: boolean;
         lastMovementType: string | null;
         dispatchedAt: string | null;
+        loadedItems?: Array<{ prd_uuid: string; loadedQty: number }>;
       };
     }>(`${environment.apiUrl}delivery/dispatch-status/${cmp_uuid}`, { headers, params });
   }
