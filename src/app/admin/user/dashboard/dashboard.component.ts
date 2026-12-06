@@ -9,6 +9,8 @@ import { ProductService } from '@services/products';
 import {
   OrderFilters,
   OrderService,
+  OrderStockDeficitInfo,
+  computeOrdersStockDeficit,
   extractScheduledDateYmd,
   formatOrderNumber,
   formatYmdToDisplay,
@@ -36,6 +38,9 @@ export interface DashboardStockItem {
   id: string;
   name: string;
   stock: number;
+  reserved: number;
+  available: number;
+  shortfall: number;
   minStock: number;
 }
 
@@ -129,9 +134,15 @@ export class DashboardComponent {
 
   // Estado de Stock en Cámara
   readonly stockItems = signal<DashboardStockItem[]>([]);
+  readonly rawFinishedProducts = signal<ProductInterface[]>([]);
 
   // Pedidos del Día
   readonly orders = signal<DashboardOrderItem[]>([]);
+
+  // Déficit FIFO por pedido pendiente
+  readonly orderDeficitMap = computed<Record<string, OrderStockDeficitInfo>>(() =>
+    computeOrdersStockDeficit(this.rawOrders(), this.rawFinishedProducts())
+  );
 
   // Lotes recientes de Producción
   readonly productionLogs = signal<DashboardProductionLog[]>([]);
@@ -459,14 +470,31 @@ export class DashboardComponent {
     this._productService.getProducts(cmp_uuid).subscribe({
       next: (res) => {
         if (res?.data && Array.isArray(res.data)) {
-          const finishedProducts = res.data
-            .filter((p) => p.prd_type === 'FINISHED' && p.prd_active !== false)
-            .map((p) => ({
+          const rawFinished = res.data.filter(
+            (p) => p.prd_type === 'FINISHED' && p.prd_active !== false
+          );
+          this.rawFinishedProducts.set(rawFinished);
+          const finishedProducts = rawFinished.map((p) => {
+            const stock = Number(p.prd_currentstock) || 0;
+            const reserved = Number(p.prd_reservedstock) || 0;
+            const available =
+              p.prd_availablestock !== undefined
+                ? Number(p.prd_availablestock) || 0
+                : Math.max(0, stock - reserved);
+            const shortfall =
+              p.prd_shortfall !== undefined
+                ? Number(p.prd_shortfall) || 0
+                : Math.max(0, reserved - stock);
+            return {
               id: p.prd_uuid,
               name: p.prd_name,
-              stock: Number(p.prd_currentstock) || 0,
+              stock,
+              reserved,
+              available,
+              shortfall,
               minStock: Number(p.prd_minstockalert) || 0
-            }));
+            };
+          });
           this.stockItems.set(finishedProducts);
         }
       },
