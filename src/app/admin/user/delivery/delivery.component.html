@@ -338,6 +338,20 @@
           <span class="d-none d-sm-inline fw-semibold">Mi GPS</span>
         </button>
 
+        @if (deposits().length > 0) {
+          <select
+            class="form-select form-select-sm w-auto shadow-sm"
+            aria-label="Depósito de salida"
+            title="Depósito de salida"
+            [value]="selectedDepositUuid()"
+            (change)="selectedDepositUuid.set($any($event.target).value)"
+          >
+            @for (dep of deposits(); track dep.dep_uuid) {
+              <option [value]="dep.dep_uuid">🏭 {{ dep.dep_name }}</option>
+            }
+          </select>
+        }
+
         <!-- Botón de Optimización Inteligente de Ruta (TSP) -->
         @if (!isRouteOptimized()) {
           <button

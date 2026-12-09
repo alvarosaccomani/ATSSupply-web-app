@@ -17,10 +17,12 @@ import { CompanySettingsService } from '@services/company-settings';
 import { UserRolesCompanyService } from '@services/user-roles-company';
 import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
+import { DepositsService } from '@services/deposits';
 import { MapComponent, MapMarker } from '@components/map/map';
 import { DriverAssignmentMode, OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
 import { ProductInterface } from '@interfaces/product';
 import { CustomerStreetSide } from '@interfaces/customer';
+import { DepositInterface } from '@interfaces/deposit';
 
 export type DeliveryStatus = 'PENDIENTE DE ENTREGA' | 'PAGADO' | 'ENTREGADO DEBE' | 'CUENTA CORRIENTE';
 
@@ -571,6 +573,26 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     const markers: MapMarker[] = [];
     const selectedId = this.selectedOrderForMap();
 
+    // Marcador del depósito de salida seleccionado
+    const deposit = this.deposits().find((d) => d.dep_uuid === this.selectedDepositUuid());
+    if (deposit && deposit.dep_lat != null && deposit.dep_lng != null) {
+      markers.push({
+        id: `deposit-${deposit.dep_uuid}`,
+        lng: Number(deposit.dep_lng),
+        lat: Number(deposit.dep_lat),
+        title: deposit.dep_name,
+        label: '🏭',
+        color: '#6366f1',
+        popupHtml: `
+          <div class="p-1">
+            <span class="badge bg-indigo text-white mb-1" style="background-color:#6366f1;">Depósito de Salida</span>
+            <strong class="d-block text-dark">${deposit.dep_name}</strong>
+            ${deposit.dep_address ? `<small class="text-muted d-block">${deposit.dep_address}</small>` : ''}
+          </div>
+        `
+      });
+    }
+
     // Marcador del vehículo del chofer en vivo
     const driverLoc = this.driverLocation();
     if (driverLoc) {
@@ -670,6 +692,11 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     return [-64.1888, -31.4201];
   });
 
+  private readonly _depositsService = inject(DepositsService);
+
+  readonly deposits = signal<DepositInterface[]>([]);
+  readonly selectedDepositUuid = signal<string>('');
+
   constructor() {
     // Reaccionar automáticamente ante cambios de compañía activa, rol activo o usuario
     effect(() => {
@@ -697,7 +724,27 @@ export class DeliveryComponent implements OnInit, OnDestroy {
         this.loadStockDeductionMode(comp.cmp_uuid);
         this.loadDriverAssignmentMode(comp.cmp_uuid);
         this.loadDrivers(comp.cmp_uuid);
+        this.loadDeposits(comp.cmp_uuid);
       });
+    });
+  }
+
+  private loadDeposits(cmpUuid: string): void {
+    this._depositsService.getDeposits(cmpUuid, true).subscribe({
+      next: (res) => {
+        const list = res.data || [];
+        this.deposits.set(list);
+        if (list.length > 0) {
+          const def = list.find((d) => d.dep_isdefault) || list[0];
+          this.selectedDepositUuid.set(def.dep_uuid);
+        } else {
+          this.selectedDepositUuid.set('');
+        }
+      },
+      error: () => {
+        this.deposits.set([]);
+        this.selectedDepositUuid.set('');
+      },
     });
   }
 
@@ -1288,7 +1335,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       selDriver && selDriver !== 'ALL' && selDriver !== 'UNASSIGNED' ? selDriver : undefined;
 
     this.isActionProcessing.set(true);
-    this._stockMovementsService.dispatchTruckLoad(cmp_uuid, items, undefined, effectiveDriver).subscribe({
+    this._stockMovementsService.dispatchTruckLoad(cmp_uuid, items, undefined, effectiveDriver, this.selectedDepositUuid() || null).subscribe({
       next: () => {
         this.isActionProcessing.set(false);
         this.isTruckDispatched.set(true);
@@ -1502,7 +1549,7 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       selDriver && selDriver !== 'ALL' && selDriver !== 'UNASSIGNED' ? selDriver : undefined;
 
     this.isActionProcessing.set(true);
-    this._stockMovementsService.reconcileTruckReturn(cmp_uuid, items, undefined, effectiveDriver).subscribe({
+    this._stockMovementsService.reconcileTruckReturn(cmp_uuid, items, undefined, effectiveDriver, this.selectedDepositUuid() || null).subscribe({
       next: () => {
         this.isActionProcessing.set(false);
         this.isTruckDispatched.set(false);
@@ -1626,11 +1673,14 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       this._originalOrdersBackup = [...currentOrders];
     }
 
-    // Origen: Base de la empresa si tiene lat/lng, o null para comenzar desde la parada más conveniente
+    // Origen: Depósito seleccionado si tiene lat/lng, sino base de la empresa
+    const selectedDeposit = this.deposits().find((d) => d.dep_uuid === this.selectedDepositUuid());
     const origin =
-      activeComp?.cmp_lat != null && activeComp?.cmp_lng != null
-        ? { lat: Number(activeComp.cmp_lat), lng: Number(activeComp.cmp_lng) }
-        : null;
+      selectedDeposit?.dep_lat != null && selectedDeposit?.dep_lng != null
+        ? { lat: Number(selectedDeposit.dep_lat), lng: Number(selectedDeposit.dep_lng) }
+        : activeComp?.cmp_lat != null && activeComp?.cmp_lng != null
+          ? { lat: Number(activeComp.cmp_lat), lng: Number(activeComp.cmp_lng) }
+          : null;
 
     // Solo optimizamos las paradas aún pendientes de entrega
     const pending = currentOrders.filter(
