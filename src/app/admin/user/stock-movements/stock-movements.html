@@ -288,6 +288,11 @@
                   <div class="small text-truncate" style="max-width: 250px;" [title]="m.stkm_notes || '-'">
                     {{ m.stkm_notes || 'Sin observaciones' }}
                   </div>
+                  @if (m.dep_uuid && getDepositName(m.dep_uuid)) {
+                    <span class="badge bg-indigo-subtle text-primary me-1" style="font-size: 0.68rem;">
+                      <i class="bi bi-building me-1"></i>{{ getDepositName(m.dep_uuid) }}
+                    </span>
+                  }
                   @if (m.stkm_referenceuuid) {
                     <small class="text-muted font-monospace" style="font-size: 0.68rem;" title="ID de Referencia">
                       Ref: {{ m.stkm_referenceuuid.substring(0, 8) }}
@@ -356,6 +361,21 @@
               }
             </select>
           </div>
+
+          @if (deposits().length > 0) {
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Depósito:</label>
+              <select
+                class="form-select form-select-sm"
+                [ngModel]="formDepositUuid()"
+                (ngModelChange)="formDepositUuid.set($event)"
+              >
+                @for (d of deposits(); track d.dep_uuid) {
+                  <option [value]="d.dep_uuid">{{ d.dep_name }}</option>
+                }
+              </select>
+            </div>
+          }
 
           <div class="mb-3">
             <label class="form-label small fw-semibold">Tipo de Ajuste:</label>

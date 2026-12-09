@@ -5,8 +5,10 @@ import { RouterLink } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
 import { StockMovementsService, StockMovementFilters } from '@services/stock-movements';
 import { ProductService } from '@services/products';
+import { DepositsService } from '@services/deposits';
 import { StockMovementInterface, StockMovementType } from '@interfaces/stock-movement';
 import { ProductInterface } from '@interfaces/product';
+import { DepositInterface } from '@interfaces/deposit';
 
 @Component({
   selector: 'app-stock-movements',
@@ -19,6 +21,10 @@ export class StockMovements implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
   private readonly _stockMovementsService = inject(StockMovementsService);
   private readonly _productService = inject(ProductService);
+  private readonly _depositsService = inject(DepositsService);
+
+  readonly deposits = signal<DepositInterface[]>([]);
+  readonly formDepositUuid = signal<string>('');
 
   // Active company & permissions
   readonly activeCompany = this._companyContext.activeCompany;
@@ -117,6 +123,25 @@ export class StockMovements implements OnInit {
 
   public ngOnInit(): void {
     this.loadData();
+    const cmp = this.activeCompany();
+    if (cmp?.cmp_uuid) {
+      this._depositsService.getDeposits(cmp.cmp_uuid, true).subscribe({
+        next: (res) => {
+          const list = res?.data || [];
+          this.deposits.set(list);
+          if (list.length > 0 && !this.formDepositUuid()) {
+            const def = list.find((d) => d.dep_isdefault) || list[0];
+            this.formDepositUuid.set(def.dep_uuid);
+          }
+        },
+        error: () => this.deposits.set([])
+      });
+    }
+  }
+
+  public getDepositName(depUuid?: string | null): string {
+    if (!depUuid) return '';
+    return this.deposits().find((d) => d.dep_uuid === depUuid)?.dep_name || '';
   }
 
   public loadData(): void {
@@ -231,6 +256,7 @@ export class StockMovements implements OnInit {
     const payload: Partial<StockMovementInterface> = {
       cmp_uuid: cmp.cmp_uuid,
       prd_uuid: prdUuid,
+      dep_uuid: this.formDepositUuid() || null,
       stkm_type: type,
       stkm_quantity: finalQty,
       stkm_notes: notes || `Ajuste manual de stock (${type})`
