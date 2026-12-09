@@ -11,6 +11,7 @@ export interface StockMovementInterface {
   cmp_uuid: string;
   stkm_uuid: string;
   prd_uuid: string;
+  dep_uuid?: string | null;
   usr_uuid: string;
   stkm_type: StockMovementType | string;
   stkm_quantity: number;
