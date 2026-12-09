@@ -1,1 +1,223 @@
-<p>deposits works!</p>
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h4 class="mb-0 fw-semibold">Depósitos</h4>
+      <small class="text-muted">Gestión de depósitos georreferenciados y stock por sucursal</small>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+      <i class="bi bi-plus-lg me-1"></i> Nuevo Depósito
+    </button>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert alert-danger py-2">{{ errorMessage() }}</div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5 text-muted">
+      <div class="spinner-border spinner-border-sm me-2"></div>
+      Cargando depósitos...
+    </div>
+  } @else if (deposits().length === 0) {
+    <div class="card border-0 shadow-sm">
+      <div class="card-body text-center py-5 text-muted">
+        <i class="bi bi-building-fill-gear fs-1 d-block mb-2"></i>
+        No hay depósitos registrados para esta empresa.
+      </div>
+    </div>
+  } @else {
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Nombre</th>
+              <th>Dirección</th>
+              <th>Coordenadas</th>
+              <th>Estado</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (deposit of deposits(); track deposit.dep_uuid) {
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ deposit.dep_name }}</div>
+                  @if (deposit.dep_phone) {
+                    <small class="text-muted"><i class="bi bi-telephone me-1"></i>{{ deposit.dep_phone }}</small>
+                  }
+                </td>
+                <td>{{ deposit.dep_address || '—' }}</td>
+                <td>
+                  @if (deposit.dep_lat !== null && deposit.dep_lat !== undefined && deposit.dep_lng !== null && deposit.dep_lng !== undefined) {
+                    <span class="badge bg-info-subtle text-info-emphasis">
+                      <i class="bi bi-geo-alt-fill me-1"></i>{{ deposit.dep_lat }}, {{ deposit.dep_lng }}
+                    </span>
+                  } @else {
+                    <span class="badge bg-secondary-subtle text-secondary">Sin GPS</span>
+                  }
+                </td>
+                <td>
+                  <div class="d-flex flex-wrap gap-1">
+                    @if (deposit.dep_isdefault) {
+                      <span class="badge bg-primary">Principal</span>
+                    }
+                    @if (deposit.dep_active) {
+                      <span class="badge bg-success-subtle text-success-emphasis">Activo</span>
+                    } @else {
+                      <span class="badge bg-danger-subtle text-danger-emphasis">Inactivo</span>
+                    }
+                  </div>
+                </td>
+                <td class="text-end">
+                  <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-info" (click)="openStockModal(deposit)" title="Ver Stock">
+                      <i class="bi bi-boxes me-1"></i>Ver Stock
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" (click)="openEditModal(deposit)" title="Editar">
+                      <i class="bi bi-pencil"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-danger" (click)="deleteDeposit(deposit)" title="Eliminar">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>
+
+@if (isModalOpen()) {
+  <div class="modal d-block deposit-modal-backdrop" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">
+            {{ editingDepositUuid() ? 'Editar Depósito' : 'Nuevo Depósito' }}
+          </h5>
+          <button type="button" class="btn-close" (click)="closeModal()"></button>
+        </div>
+        <div class="modal-body">
+          @if (formError()) {
+            <div class="alert alert-danger py-2">{{ formError() }}</div>
+          }
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Nombre *</label>
+              <input type="text" class="form-control" [ngModel]="formName()" (ngModelChange)="formName.set($event)" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Teléfono</label>
+              <input type="text" class="form-control" [ngModel]="formPhone()" (ngModelChange)="formPhone.set($event)" />
+            </div>
+            <div class="col-12">
+              <label class="form-label">Dirección</label>
+              <input type="text" class="form-control" [ngModel]="formAddress()" (ngModelChange)="formAddress.set($event)" />
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notas</label>
+              <textarea class="form-control" rows="2" [ngModel]="formNotes()" (ngModelChange)="formNotes.set($event)"></textarea>
+            </div>
+
+            <div class="col-12">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <label class="form-label mb-0">Ubicación en Mapa (clic para seleccionar)</label>
+                <button type="button" class="btn btn-outline-primary btn-sm" (click)="useCurrentGps()" [disabled]="isLocatingGps()">
+                  <i class="bi bi-crosshair me-1"></i>
+                  {{ isLocatingGps() ? 'Obteniendo GPS...' : 'Usar GPS actual' }}
+                </button>
+              </div>
+              <app-map
+                [center]="mapCenter()"
+                [markers]="mapMarkers()"
+                [selectablePoint]="true"
+                height="240px"
+                (pointSelect)="onMapPointSelect($event)"
+              ></app-map>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Latitud</label>
+              <input type="number" step="0.000001" class="form-control" [ngModel]="formLat()" (ngModelChange)="formLat.set($event)" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Longitud</label>
+              <input type="number" step="0.000001" class="form-control" [ngModel]="formLng()" (ngModelChange)="formLng.set($event)" />
+            </div>
+
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="depIsDefault" [ngModel]="formIsDefault()" (ngModelChange)="formIsDefault.set($event)" />
+                <label class="form-check-label" for="depIsDefault">Depósito principal</label>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="depActive" [ngModel]="formActive()" (ngModelChange)="formActive.set($event)" />
+                <label class="form-check-label" for="depActive">Activo</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancelar</button>
+          <button type="button" class="btn btn-primary" (click)="saveDeposit()" [disabled]="isSaving()">
+            {{ isSaving() ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (isStockModalOpen()) {
+  <div class="modal d-block deposit-modal-backdrop" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Stock en {{ selectedDepositForStock()?.dep_name }}</h5>
+          <button type="button" class="btn-close" (click)="closeStockModal()"></button>
+        </div>
+        <div class="modal-body">
+          @if (isLoadingStock()) {
+            <div class="text-center py-4 text-muted">
+              <div class="spinner-border spinner-border-sm me-2"></div>
+              Cargando stock...
+            </div>
+          } @else if (depositstock().length === 0) {
+            <div class="text-center py-4 text-muted">No hay productos registrados en este depósito.</div>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Producto</th>
+                    <th class="text-end">Stock Actual</th>
+                    <th class="text-end">Alerta Mínima</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of depositstock(); track item.prd_uuid) {
+                    <tr>
+                      <td>{{ item.product?.prd_name || item.prd_uuid }}</td>
+                      <td class="text-end fw-semibold">{{ item.depprd_stock }}</td>
+                      <td class="text-end text-muted">{{ item.depprd_minstockalert }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeStockModal()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
