@@ -144,6 +144,23 @@
           </select>
         </div>
 
+        <!-- Depósito destino -->
+        @if (deposits().length > 0) {
+          <div class="col-12">
+            <label for="prodDepositselect" class="form-label small fw-semibold">Depósito destino</label>
+            <select
+              id="prodDepositselect"
+              class="form-select"
+              [ngModel]="selectedDepositId()"
+              (ngModelChange)="selectedDepositId.set($event)"
+            >
+              @for (dep of deposits(); track dep.dep_uuid) {
+                <option [value]="dep.dep_uuid">{{ dep.dep_name }}</option>
+              }
+            </select>
+          </div>
+        }
+
         <!-- Producto Terminado -->
         <div class="col-6">
           <label for="prodProductSelect" class="form-label small fw-semibold">Producto Terminado</label>

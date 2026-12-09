@@ -5,9 +5,11 @@ import { CompanyContextService } from '@services/company-context';
 import { MachineService } from '@services/machines';
 import { ProductionOrderService } from '@services/production-orders';
 import { ProductService } from '@services/products';
+import { DepositsService } from '@services/deposits';
 import { MachineInterface } from '@interfaces/machine';
 import { ProductInterface } from '@interfaces/product';
 import { ProductionOrderInterface } from '@interfaces/production-order';
+import { DepositInterface } from '@interfaces/deposit';
 
 export interface ProductionSupplyItem {
   id: string;
@@ -127,6 +129,11 @@ export class ProductionComponent implements OnInit {
       .reduce((acc, log) => acc + log.waste, 0);
   });
 
+  private readonly _depositsService = inject(DepositsService);
+
+  readonly deposits = signal<DepositInterface[]>([]);
+  readonly selectedDepositId = signal<string>('');
+
   public ngOnInit(): void {
     this.loadProductionData();
   }
@@ -149,6 +156,19 @@ export class ProductionComponent implements OnInit {
         }
       },
       error: (err) => console.warn('Aviso: no se pudieron cargar máquinas', err)
+    });
+
+    // 1b. Cargar depósitos activos
+    this._depositsService.getDeposits(cmpUuid, true).subscribe({
+      next: (res) => {
+        const list = res?.data || [];
+        this.deposits.set(list);
+        if (list.length > 0 && !this.selectedDepositId()) {
+          const def = list.find((d) => d.dep_isdefault) || list[0];
+          this.selectedDepositId.set(def.dep_uuid);
+        }
+      },
+      error: (err) => console.warn('Aviso: no se pudieron cargar depósitos', err)
     });
 
     // 2. Cargar productos
@@ -280,6 +300,7 @@ export class ProductionComponent implements OnInit {
     const request$ = completingId
       ? this._productionOrderService.updateProductionOrder(cmpUuid, completingId, {
           mch_uuid: mchUuid ?? null,
+          dep_uuid: this.selectedDepositId() || null,
           prdord_producedqty: qty,
           prdord_wasteqty: waste,
           prdord_status: 'COMPLETED',
@@ -288,6 +309,7 @@ export class ProductionComponent implements OnInit {
       : this._productionOrderService.saveProductionOrder({
           cmp_uuid: cmpUuid,
           mch_uuid: mchUuid,
+          dep_uuid: this.selectedDepositId() || null,
           prd_uuid: prd.prd_uuid,
           prdord_producedqty: qty,
           prdord_wasteqty: waste,
