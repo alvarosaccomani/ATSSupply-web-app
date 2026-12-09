@@ -4,6 +4,7 @@ export interface ProductionOrderInterface {
   cmp_uuid: string;
   prdord_uuid: string;
   mch_uuid?: string | null;
+  dep_uuid?: string | null;
   prd_uuid: string;
   usr_uuid: string;
   prdord_producedqty: number;
