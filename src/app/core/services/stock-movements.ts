@@ -114,12 +114,13 @@ export class StockMovementsService {
     cmp_uuid: string,
     items: { prd_uuid: string; quantity: number }[],
     notes?: string,
-    driver_uuid?: string
+    driver_uuid?: string,
+    dep_uuid?: string | null
   ): Observable<any> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
     return this._http.post<any>(
       `${environment.apiUrl}delivery/dispatch-load`,
-      { cmp_uuid, items, notes, driver_uuid },
+      { cmp_uuid, items, notes, driver_uuid, dep_uuid },
       { headers }
     );
   }
@@ -131,12 +132,13 @@ export class StockMovementsService {
     cmp_uuid: string,
     items: { prd_uuid: string; quantity: number }[],
     notes?: string,
-    driver_uuid?: string
+    driver_uuid?: string,
+    dep_uuid?: string | null
   ): Observable<any> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
     return this._http.post<any>(
       `${environment.apiUrl}delivery/reconcile-return`,
-      { cmp_uuid, items, notes, driver_uuid },
+      { cmp_uuid, items, notes, driver_uuid, dep_uuid },
       { headers }
     );
   }
