@@ -93,6 +93,7 @@ export class UserLayoutComponent {
   readonly showMachines = computed<boolean>(
     () => this.companyContext.hasProduction() && this.isOwner()
   );
+  readonly showDeposits = computed<boolean>(() => this.isOwner());
   readonly showStockMovements = computed<boolean>(() => this.isOwner());
   readonly showAuditLogs = computed<boolean>(() => this.isOwner());
   readonly showTeam = computed<boolean>(() => this.isOwner());
@@ -114,6 +115,7 @@ export class UserLayoutComponent {
     { key: 'products', route: 'products', title: 'Catálogo de Productos', icon: 'bi-box-seam-fill', order: 7, active: true, showOnDashboard: false, isParent: false },
     { key: 'price-tiers', route: 'price-tiers', title: 'Listas de Precios', icon: 'bi-tag-fill', order: 8, active: true, showOnDashboard: false, isParent: false },
     { key: 'machines', route: 'machines', title: 'Máquinas y Líneas', icon: 'bi-cpu-fill', order: 9, active: true, showOnDashboard: false, isParent: false },
+    { key: 'deposits', route: 'deposits', title: 'Depósitos', icon: 'bi-building-fill-gear', order: 9.5, active: true, showOnDashboard: false, isParent: false },
     { key: 'stock-movements', route: 'stock-movements', title: 'Kardex de Stock', icon: 'bi-journal-text', order: 10, active: true, showOnDashboard: false, isParent: false },
     { key: 'team', route: 'team', title: 'Equipo de Trabajo', icon: 'bi-person-badge-fill', order: 11, active: true, showOnDashboard: false, isParent: false },
     { key: 'audit-logs', route: 'audit-logs', title: 'Auditoría / Logs', icon: 'bi-shield-check', order: 12, active: true, showOnDashboard: false, isParent: false },
@@ -223,6 +225,15 @@ export class UserLayoutComponent {
       }
     }
 
+    // Ensure Owners see Deposits even if mnu_menus has not been seeded with deposits yet
+    const hasDepositsRoute = list.some((i) => i.route.toLowerCase() === 'deposits');
+    if (!hasDepositsRoute && this.showDeposits()) {
+      const defaultDepositsItem = this.defaultStaticItems.find((i) => i.route === 'deposits');
+      if (defaultDepositsItem) {
+        activeList.push(defaultDepositsItem);
+      }
+    }
+
     // Filtrar por permisos del rol operativo
     const permittedList = this.filterByRbac(activeList);
 
@@ -273,6 +284,7 @@ export class UserLayoutComponent {
       if (r === 'products' && !this.showProducts()) return false;
       if (r === 'price-tiers' && !this.showPriceTiers()) return false;
       if (r === 'machines' && !this.showMachines()) return false;
+      if (r === 'deposits' && !this.showDeposits()) return false;
       if (r === 'stock-movements' && !this.showStockMovements()) return false;
       if (r === 'audit-logs' && !this.showAuditLogs()) return false;
       if (r === 'team' && !this.showTeam()) return false;
