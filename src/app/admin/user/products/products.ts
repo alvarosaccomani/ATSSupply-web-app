@@ -690,6 +690,20 @@ export class Products implements OnInit {
     });
   }
 
+  public applyOperationPreset(
+    name: string,
+    category: ResourceCategory,
+    duration: number,
+    hourlyCost: number,
+    fixedCost: number
+  ): void {
+    this.opFormName.set(name);
+    this.opFormCategory.set(category);
+    this.opFormDuration.set(duration);
+    this.opFormHourlyCost.set(hourlyCost);
+    this.opFormFixedCost.set(fixedCost);
+  }
+
   public addOperation(): void {
     const prod = this.selectedProductForCosting();
     if (!prod) return;

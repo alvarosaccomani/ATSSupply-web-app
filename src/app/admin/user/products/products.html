@@ -736,6 +736,41 @@
 
           <!-- Carga rápida de operación -->
           <div class="bg-light p-3 rounded-3 border mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+              <small class="text-muted fw-semibold me-1">Plantillas rápidas:</small>
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm py-0 px-2"
+                style="font-size: 0.75rem;"
+                (click)="applyOperationPreset('Impresión 3D FDM', 'MACHINE', 1, 330, 0)"
+              >
+                + Impresión 3D
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm py-0 px-2"
+                style="font-size: 0.75rem;"
+                (click)="applyOperationPreset('Desanclaje y limpieza', 'MANUAL_LABOR', 0, 0, 0)"
+              >
+                + Desanclaje
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm py-0 px-2"
+                style="font-size: 0.75rem;"
+                (click)="applyOperationPreset('Pegado y ensamble', 'MANUAL_LABOR', 0, 0, 0)"
+              >
+                + Pegado
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm py-0 px-2"
+                style="font-size: 0.75rem;"
+                (click)="applyOperationPreset('Embolsado y sellado', 'MANUAL_LABOR', 0.1, 0, 0)"
+              >
+                + Embolsado
+              </button>
+            </div>
             <div class="row g-2 align-items-end">
               <div class="col-12 col-sm-6">
                 <label class="form-label small fw-semibold mb-1">Operación</label>
