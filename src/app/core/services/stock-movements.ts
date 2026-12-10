@@ -157,4 +157,23 @@ export class StockMovementsService {
       { headers, body: { reason }, params: { reason } }
     );
   }
+
+  /**
+   * Transfiere stock de un producto entre dos depósitos de la misma compañía.
+   */
+  public transferBetweenDeposits(payload: {
+    cmp_uuid: string;
+    from_dep_uuid: string;
+    to_dep_uuid: string;
+    prd_uuid: string;
+    quantity: number;
+    notes?: string | null;
+  }): Observable<any> {
+    const headers = new HttpHeaders().set('content-type', 'application/json');
+    return this._http.post<any>(
+      `${environment.apiUrl}stock-movement/transfer`,
+      payload,
+      { headers }
+    );
+  }
 }
