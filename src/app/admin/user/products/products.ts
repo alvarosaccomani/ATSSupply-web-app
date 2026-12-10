@@ -77,6 +77,8 @@ export class Products implements OnInit {
   // --- MODAL DE COSTEO Y OPERACIONES ---
   readonly isCostingModalOpen = signal<boolean>(false);
   readonly selectedProductForCosting = signal<ProductInterface | null>(null);
+  readonly selectedVariantForCosting = signal<ProductVariantInterface | null>(null);
+  readonly showAdvancedCosting = signal<boolean>(false);
   readonly productOperations = signal<ProductOperationInterface[]>([]);
   readonly costingData = signal<ProductCostingInterface | null>(null);
   readonly costingBreakdown = signal<CalculatedCostBreakdown | null>(null);
@@ -637,20 +639,23 @@ export class Products implements OnInit {
   // GESTIÓN DE COSTEO Y OPERACIONES
   // ==========================================
 
-  public openCostingModal(product: ProductInterface): void {
+  public openCostingModal(product: ProductInterface, variant: ProductVariantInterface | null = null): void {
     this.selectedProductForCosting.set(product);
+    this.selectedVariantForCosting.set(variant);
+    this.showAdvancedCosting.set(false);
     this.isCostingModalOpen.set(true);
-    this.loadCostingAndOperations(product.prd_uuid);
+    this.loadCostingAndOperations(product.prd_uuid, variant?.prdv_uuid || null);
   }
 
   public closeCostingModal(): void {
     this.isCostingModalOpen.set(false);
     this.selectedProductForCosting.set(null);
+    this.selectedVariantForCosting.set(null);
     this.costingData.set(null);
     this.costingBreakdown.set(null);
   }
 
-  public loadCostingAndOperations(prdUuid: string): void {
+  public loadCostingAndOperations(prdUuid: string, prdvUuid: string | null = null): void {
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
     this.isLoadingCosting.set(true);
 
@@ -661,7 +666,11 @@ export class Products implements OnInit {
       }
     });
 
-    this._productOperationsService.getOperationsByProduct(cmpUuid, prdUuid).subscribe({
+    const opsRequest$ = prdvUuid
+      ? this._productOperationsService.getOperationsByVariant(cmpUuid, prdvUuid)
+      : this._productOperationsService.getOperationsByProduct(cmpUuid, prdUuid);
+
+    opsRequest$.subscribe({
       next: (res) => {
         const ops = res?.data || [];
         this.productOperations.set(ops);
@@ -669,7 +678,7 @@ export class Products implements OnInit {
       }
     });
 
-    this._productCostingService.getCostingByProduct(cmpUuid, prdUuid).subscribe({
+    this._productCostingService.getCostingByProduct(cmpUuid, prdUuid, prdvUuid).subscribe({
       next: (res) => {
         this.costingData.set(res?.data || null);
         this.isLoadingCosting.set(false);
@@ -685,6 +694,7 @@ export class Products implements OnInit {
     const prod = this.selectedProductForCosting();
     if (!prod) return;
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
+    const prdvUuid = this.selectedVariantForCosting()?.prdv_uuid || null;
 
     if (!this.opFormName().trim()) {
       alert('Ingresá el nombre de la operación.');
@@ -696,6 +706,7 @@ export class Products implements OnInit {
       prdo_name: this.opFormName().trim(),
       prdo_resourcecategory: this.opFormCategory(),
       mch_uuid: this.opFormMachineUuid() || null,
+      prdv_uuid: prdvUuid,
       prdo_durationhours: Number(this.opFormDuration()) || 0,
       prdo_hourlycost: Number(this.opFormHourlyCost()) || 0,
       prdo_fixedcost: Number(this.opFormFixedCost()) || 0
@@ -721,6 +732,7 @@ export class Products implements OnInit {
         this.opFormDuration.set(0);
         this.opFormFixedCost.set(0);
         this.opFormStep.set((res?.data?.length || 0) + 1);
+        this.recalculateCosting();
       },
       error: (err) => {
         console.error('Error al guardar paso de operación:', err);
@@ -734,7 +746,11 @@ export class Products implements OnInit {
     this._productOperationsService.deleteOperation(cmpUuid, prdoUuid).subscribe({
       next: () => {
         const prod = this.selectedProductForCosting();
-        if (prod) this.loadCostingAndOperations(prod.prd_uuid);
+        const prdvUuid = this.selectedVariantForCosting()?.prdv_uuid || null;
+        if (prod) {
+          this.loadCostingAndOperations(prod.prd_uuid, prdvUuid);
+          this.recalculateCosting();
+        }
       },
       error: (err) => console.error('Error al eliminar operación:', err)
     });
@@ -744,9 +760,10 @@ export class Products implements OnInit {
     const prod = this.selectedProductForCosting();
     if (!prod) return;
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
+    const prdvUuid = this.selectedVariantForCosting()?.prdv_uuid || null;
 
     this.isCalculatingCosting.set(true);
-    this._productCostingService.calculateCosting(cmpUuid, prod.prd_uuid).subscribe({
+    this._productCostingService.calculateCosting(cmpUuid, prod.prd_uuid, prdvUuid).subscribe({
       next: (res) => {
         this.isCalculatingCosting.set(false);
         this.costingData.set(res?.data?.costing || null);
