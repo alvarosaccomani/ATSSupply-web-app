@@ -40,6 +40,16 @@
         <i class="bi bi-plus-circle"></i>
         <span>Nuevo Ajuste Manual</span>
       </button>
+      @if (isOwner() && deposits().length > 1) {
+        <button
+          type="button"
+          class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1 shadow-sm px-3"
+          (click)="openTransferModal()"
+        >
+          <i class="bi bi-arrow-left-right"></i>
+          <span>Transferir entre Depósitos</span>
+        </button>
+      }
     </div>
   </div>
 
@@ -162,6 +172,8 @@
           <option value="WASTE">Merma (-)</option>
           <option value="MANUAL_IN">Ingreso Manual (+)</option>
           <option value="ORDER_CANCEL_IN">Reingreso Cancelación (+)</option>
+          <option value="TRANSFER_OUT">Transferencia (Salida)</option>
+          <option value="TRANSFER_IN">Transferencia (Ingreso)</option>
           <option value="ADJUSTMENT">Ajuste de Auditoría</option>
         </select>
       </div>
@@ -546,6 +558,156 @@
             } @else {
               <i class="bi bi-trash me-1"></i>
               <span>Confirmar Eliminación</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL: TRANSFERENCIA ENTRE DEPÓSITOS -->
+@if (isTransferModalOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-primary text-white py-3">
+          <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+            <i class="bi bi-arrow-left-right"></i>
+            Transferir Stock entre Depósitos
+          </h6>
+          <button
+            type="button"
+            class="btn-close btn-close-white"
+            aria-label="Cerrar"
+            (click)="closeTransferModal()"
+            [disabled]="isTransferring()"
+          ></button>
+        </div>
+
+        <div class="modal-body p-3">
+          @if (transferError()) {
+            <div class="alert alert-danger py-2 small mb-3 d-flex align-items-center gap-2">
+              <i class="bi bi-exclamation-circle-fill"></i>
+              <span>{{ transferError() }}</span>
+            </div>
+          }
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">
+              Producto <span class="text-danger">*</span>
+            </label>
+            <select
+              class="form-select form-select-sm"
+              [ngModel]="transferProductUuid()"
+              (ngModelChange)="transferProductUuid.set($event)"
+              [disabled]="isTransferring()"
+            >
+              <option value="">Seleccione un producto...</option>
+              @for (p of products(); track p.prd_uuid) {
+                <option [value]="p.prd_uuid">
+                  {{ p.prd_name }} ({{ p.prd_type === 'SUPPLY' ? 'Insumo' : 'Terminado' }})
+                </option>
+              }
+            </select>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-12 col-sm-6">
+              <label class="form-label small fw-semibold">
+                Depósito Origen <span class="text-danger">*</span>
+              </label>
+              <select
+                class="form-select form-select-sm"
+                [ngModel]="transferFromDepositUuid()"
+                (ngModelChange)="onTransferFromDepositChange($event)"
+                [disabled]="isTransferring()"
+              >
+                @for (d of deposits(); track d.dep_uuid) {
+                  <option [value]="d.dep_uuid">
+                    {{ d.dep_name }}{{ d.dep_isdefault ? ' (Principal)' : '' }}
+                  </option>
+                }
+              </select>
+            </div>
+
+            <div class="col-12 col-sm-6">
+              <label class="form-label small fw-semibold">
+                Depósito Destino <span class="text-danger">*</span>
+              </label>
+              <select
+                class="form-select form-select-sm"
+                [ngModel]="transferToDepositUuid()"
+                (ngModelChange)="transferToDepositUuid.set($event)"
+                [disabled]="isTransferring()"
+              >
+                @for (d of transferDestinationDeposits(); track d.dep_uuid) {
+                  <option [value]="d.dep_uuid">
+                    {{ d.dep_name }}{{ d.dep_isdefault ? ' (Principal)' : '' }}
+                  </option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-semibold mb-0">
+                Cantidad <span class="text-danger">*</span>
+              </label>
+              @if (transferProductUuid()) {
+                <span class="badge bg-light text-dark border small">
+                  Disponible en origen: {{ transferAvailableStock() }} u.
+                </span>
+              }
+            </div>
+            <input
+              type="number"
+              class="form-control form-control-sm"
+              min="1"
+              step="1"
+              placeholder="Ej: 10"
+              [ngModel]="transferQuantity()"
+              (ngModelChange)="transferQuantity.set($event)"
+              [disabled]="isTransferring()"
+            />
+          </div>
+
+          <div class="mb-1">
+            <label class="form-label small fw-semibold">Notas (opcional)</label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="Ej: Reposición de stock en sucursal..."
+              [ngModel]="transferNotes()"
+              (ngModelChange)="transferNotes.set($event)"
+              [disabled]="isTransferring()"
+            />
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light p-2">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="closeTransferModal()"
+            [disabled]="isTransferring()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm px-3"
+            (click)="submitTransfer()"
+            [disabled]="isTransferring() || !transferProductUuid() || !transferFromDepositUuid() || !transferToDepositUuid() || !transferQuantity() || transferQuantity()! <= 0"
+          >
+            @if (isTransferring()) {
+              <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+              <span>Transfiriendo...</span>
+            } @else {
+              <i class="bi bi-check2-circle me-1"></i>
+              <span>Confirmar Transferencia</span>
             }
           </button>
         </div>

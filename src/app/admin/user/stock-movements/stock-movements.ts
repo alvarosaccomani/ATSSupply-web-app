@@ -61,6 +61,28 @@ export class StockMovements implements OnInit {
   readonly deleteError = signal<string | null>(null);
   readonly deleteSuccess = signal<string | null>(null);
 
+  // Modal de Transferencia entre Depósitos
+  readonly isTransferModalOpen = signal<boolean>(false);
+  readonly transferProductUuid = signal<string>('');
+  readonly transferFromDepositUuid = signal<string>('');
+  readonly transferToDepositUuid = signal<string>('');
+  readonly transferQuantity = signal<number | null>(null);
+  readonly transferNotes = signal<string>('');
+  readonly sourceDepositStockMap = signal<Record<string, number>>({});
+  readonly transferError = signal<string | null>(null);
+  readonly isTransferring = signal<boolean>(false);
+
+  readonly transferDestinationDeposits = computed<DepositInterface[]>(() => {
+    const fromUuid = this.transferFromDepositUuid();
+    return this.deposits().filter((d) => d.dep_uuid !== fromUuid);
+  });
+
+  readonly transferAvailableStock = computed<number>(() => {
+    const prdUuid = this.transferProductUuid();
+    if (!prdUuid) return 0;
+    return this.sourceDepositStockMap()[prdUuid] ?? 0;
+  });
+
   // Movimientos filtrados
   readonly filteredMovements = computed<StockMovementInterface[]>(() => {
     const list = this.movements();
@@ -225,6 +247,115 @@ export class StockMovements implements OnInit {
     this.errorMessage.set(null);
   }
 
+  public openTransferModal(): void {
+    const list = this.deposits();
+    if (list.length < 2) return;
+
+    const defaultDep = list.find((d) => d.dep_isdefault) || list[0];
+    const destDep = list.find((d) => d.dep_uuid !== defaultDep.dep_uuid) || list[1];
+
+    this.transferFromDepositUuid.set(defaultDep.dep_uuid);
+    this.transferToDepositUuid.set(destDep.dep_uuid);
+    if (!this.transferProductUuid() && this.products().length > 0) {
+      this.transferProductUuid.set(this.products()[0].prd_uuid);
+    }
+    this.transferQuantity.set(null);
+    this.transferNotes.set('');
+    this.transferError.set(null);
+    this.isTransferModalOpen.set(true);
+    this.loadSourceDepositStock(defaultDep.dep_uuid);
+  }
+
+  public closeTransferModal(): void {
+    if (this.isTransferring()) return;
+    this.isTransferModalOpen.set(false);
+    this.transferError.set(null);
+  }
+
+  public onTransferFromDepositChange(depUuid: string): void {
+    this.transferFromDepositUuid.set(depUuid);
+    if (this.transferToDepositUuid() === depUuid) {
+      const nextDest = this.deposits().find((d) => d.dep_uuid !== depUuid);
+      this.transferToDepositUuid.set(nextDest ? nextDest.dep_uuid : '');
+    }
+    this.loadSourceDepositStock(depUuid);
+  }
+
+  private loadSourceDepositStock(depUuid: string): void {
+    const cmp = this.activeCompany();
+    if (!cmp?.cmp_uuid || !depUuid) {
+      this.sourceDepositStockMap.set({});
+      return;
+    }
+
+    this._depositsService.getDepositStock(cmp.cmp_uuid, depUuid).subscribe({
+      next: (res) => {
+        const map: Record<string, number> = {};
+        for (const item of res?.data || []) {
+          map[item.prd_uuid] = Number(item.depprd_stock) || 0;
+        }
+        this.sourceDepositStockMap.set(map);
+      },
+      error: () => this.sourceDepositStockMap.set({})
+    });
+  }
+
+  public submitTransfer(): void {
+    const cmp = this.activeCompany();
+    if (!cmp?.cmp_uuid) return;
+
+    const prdUuid = this.transferProductUuid();
+    const fromDepUuid = this.transferFromDepositUuid();
+    const toDepUuid = this.transferToDepositUuid();
+    const qty = Number(this.transferQuantity());
+    const notes = this.transferNotes().trim();
+
+    if (!prdUuid) {
+      this.transferError.set('Debe seleccionar un producto.');
+      return;
+    }
+    if (!fromDepUuid || !toDepUuid || fromDepUuid === toDepUuid) {
+      this.transferError.set('Debe seleccionar depósitos de origen y destino distintos.');
+      return;
+    }
+    if (isNaN(qty) || qty <= 0) {
+      this.transferError.set('La cantidad a transferir debe ser mayor a cero.');
+      return;
+    }
+
+    this.isTransferring.set(true);
+    this.transferError.set(null);
+
+    this._stockMovementsService
+      .transferBetweenDeposits({
+        cmp_uuid: cmp.cmp_uuid,
+        from_dep_uuid: fromDepUuid,
+        to_dep_uuid: toDepUuid,
+        prd_uuid: prdUuid,
+        quantity: qty,
+        notes: notes || null
+      })
+      .subscribe({
+        next: (res) => {
+          this.isTransferring.set(false);
+          this.isTransferModalOpen.set(false);
+          const prd = this.products().find((p) => p.prd_uuid === prdUuid);
+          const name = prd?.prd_name || 'Producto';
+          this.successMessage.set(
+            res?.message || `¡Transferencia de ${name} registrada con éxito!`
+          );
+          this.loadData();
+          setTimeout(() => this.successMessage.set(null), 5000);
+        },
+        error: (err) => {
+          this.isTransferring.set(false);
+          this.transferError.set(
+            err.error?.message || err.error?.error || 'No se pudo completar la transferencia entre depósitos.'
+          );
+        }
+      });
+  }
+
   public submitAdjustment(): void {
     const cmp = this.activeCompany();
     if (!cmp?.cmp_uuid) return;
@@ -359,6 +490,10 @@ export class StockMovements implements OnInit {
         return 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
       case 'MANUAL_IN':
         return 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+      case 'TRANSFER_OUT':
+        return 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+      case 'TRANSFER_IN':
+        return 'badge bg-success-subtle text-success border border-success-subtle';
       case 'ADJUSTMENT':
       default:
         return 'badge bg-purple-subtle text-purple border border-purple-subtle';
@@ -379,6 +514,10 @@ export class StockMovements implements OnInit {
         return 'Reingreso Cancelación (+)';
       case 'MANUAL_IN':
         return 'Ingreso Manual (+)';
+      case 'TRANSFER_OUT':
+        return 'Transferencia (Salida)';
+      case 'TRANSFER_IN':
+        return 'Transferencia (Ingreso)';
       case 'ADJUSTMENT':
         return 'Ajuste de Auditoría';
       default:
