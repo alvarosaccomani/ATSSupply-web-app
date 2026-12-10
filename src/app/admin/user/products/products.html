@@ -317,34 +317,38 @@
             </div>
 
             <!-- Peso / Volumen -->
-            <div class="col-12 col-sm-4">
-              <label for="prodWeight" class="form-label small fw-semibold">Peso / Capacidad (kg/lt)</label>
-              <input
-                type="number"
-                id="prodWeight"
-                class="form-control"
-                min="0"
-                step="0.1"
-                placeholder="Ej: 3.0"
-                [ngModel]="formWeightOrVolume()"
-                (ngModelChange)="formWeightOrVolume.set($event)"
-              />
-            </div>
+            @if (!enableProductVariants()) {
+              <div class="col-12 col-sm-4">
+                <label for="prodWeight" class="form-label small fw-semibold">Peso / Capacidad (kg/lt)</label>
+                <input
+                  type="number"
+                  id="prodWeight"
+                  class="form-control"
+                  min="0"
+                  step="0.1"
+                  placeholder="Ej: 3.0"
+                  [ngModel]="formWeightOrVolume()"
+                  (ngModelChange)="formWeightOrVolume.set($event)"
+                />
+              </div>
+            }
           </div>
 
           <div class="row g-3 mb-4">
             <!-- Stock Inicial / Actual -->
-            <div class="col-12 col-sm-4">
-              <label for="prodStock" class="form-label small fw-semibold">Stock Actual</label>
-              <input
-                type="number"
-                id="prodStock"
-                class="form-control"
-                min="0"
-                [ngModel]="formStock()"
-                (ngModelChange)="formStock.set($event)"
-              />
-            </div>
+            @if (!enableProductVariants()) {
+              <div class="col-12 col-sm-4">
+                <label for="prodStock" class="form-label small fw-semibold">Stock Actual</label>
+                <input
+                  type="number"
+                  id="prodStock"
+                  class="form-control"
+                  min="0"
+                  [ngModel]="formStock()"
+                  (ngModelChange)="formStock.set($event)"
+                />
+              </div>
+            }
 
             <!-- Alerta Stock Mínimo -->
             <div class="col-12 col-sm-4">
@@ -377,42 +381,44 @@
           </div>
 
           <!-- Matriz de Precios por Categoría -->
-          <div class="border rounded-3 p-3 bg-light mb-3">
-            <h6 class="fw-bold mb-2 text-dark small text-uppercase">
-              <i class="bi bi-tag-fill me-1 text-primary"></i>Precios de Venta por Categoría
-            </h6>
-            <p class="text-muted small mb-3">
-              Definí el precio unitario para cada lista de precios de la empresa.
-            </p>
+          @if (!enableProductVariants()) {
+            <div class="border rounded-3 p-3 bg-light mb-3">
+              <h6 class="fw-bold mb-2 text-dark small text-uppercase">
+                <i class="bi bi-tag-fill me-1 text-primary"></i>Precios de Venta por Categoría
+              </h6>
+              <p class="text-muted small mb-3">
+                Definí el precio unitario para cada lista de precios de la empresa.
+              </p>
 
-            <div class="row g-3">
-              @for (tier of formTierPrices(); track tier.prct_uuid) {
-                <div class="col-12 col-sm-6">
-                  <label class="form-label small fw-semibold text-secondary mb-1">
-                    {{ tier.tierName }}
-                  </label>
-                  <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white">$</span>
-                    <input
-                      type="number"
-                      class="form-control"
-                      min="0"
-                      step="1"
-                      [ngModel]="tier.price"
-                      (ngModelChange)="updateTierPrice(tier.prct_uuid, $event)"
-                    />
+              <div class="row g-3">
+                @for (tier of formTierPrices(); track tier.prct_uuid) {
+                  <div class="col-12 col-sm-6">
+                    <label class="form-label small fw-semibold text-secondary mb-1">
+                      {{ tier.tierName }}
+                    </label>
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text bg-white">$</span>
+                      <input
+                        type="number"
+                        class="form-control"
+                        min="0"
+                        step="1"
+                        [ngModel]="tier.price"
+                        (ngModelChange)="updateTierPrice(tier.prct_uuid, $event)"
+                      />
+                    </div>
                   </div>
-                </div>
-              } @empty {
-                <div class="col-12 text-center text-muted small py-2">
-                  No hay listas de precios activas registradas para la empresa.
-                </div>
-              }
+                } @empty {
+                  <div class="col-12 text-center text-muted small py-2">
+                    No hay listas de precios activas registradas para la empresa.
+                  </div>
+                }
+              </div>
             </div>
-          </div>
+          }
 
           <!-- Receta / Materias Primas Consumidas (BOM) para Productos Terminados -->
-          @if (formType() === 'FINISHED') {
+          @if (formType() === 'FINISHED' && !enableProductVariants()) {
             <div class="border rounded-3 p-3 bg-light mb-3">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold mb-0 text-dark small text-uppercase">
