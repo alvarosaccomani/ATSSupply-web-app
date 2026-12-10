@@ -5,7 +5,9 @@ export type StockMovementType =
   | 'MANUAL_IN'
   | 'ORDER_OUT'
   | 'ORDER_CANCEL_IN'
-  | 'ADJUSTMENT';
+  | 'ADJUSTMENT'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN';
 
 export interface StockMovementInterface {
   cmp_uuid: string;
