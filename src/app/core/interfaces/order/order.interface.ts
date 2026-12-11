@@ -12,6 +12,8 @@ export type DriverAssignmentMode = 'ADMIN_ONLY' | 'DRIVER_SELF_CLAIM' | 'BOTH';
 
 export type OrderCommissionType = 'NONE' | 'PERCENTAGE' | 'FIXED_PER_UNIT';
 
+export type PaymentMethod = 'EFECTIVO' | 'TRANSFERENCIA' | 'MIXTO';
+
 export interface OrderDriverInterface {
   usr_uuid: string;
   usr_name?: string;
@@ -34,6 +36,9 @@ export interface OrderInterface {
   ord_status: OrderStatus | string;
   ord_totalamount: number;
   ord_paidamount?: number;
+  ord_paymentmethod?: PaymentMethod | null;
+  ord_cashamount?: number;
+  ord_transferamount?: number;
   ord_requiresinvoice?: boolean;
   ord_commissiontype?: OrderCommissionType;
   ord_commissionrate?: number;
@@ -57,6 +62,9 @@ export interface OrderCreateInput {
   ord_scheduleddate?: string | null;
   ord_deliverydate?: Date | string | null;
   ord_status?: OrderStatus | string;
+  ord_paymentmethod?: PaymentMethod | null;
+  ord_cashamount?: number;
+  ord_transferamount?: number;
   ord_requiresinvoice?: boolean;
   ord_notes?: string | null;
   details: {
@@ -73,6 +81,9 @@ export interface OrderUpdateInput {
   ord_scheduleddate?: string | null;
   ord_deliverydate?: Date | string | null;
   ord_status?: OrderStatus | string;
+  ord_paymentmethod?: PaymentMethod | null;
+  ord_cashamount?: number;
+  ord_transferamount?: number;
   ord_requiresinvoice?: boolean;
   ord_notes?: string | null;
   change_reason?: string | null;
