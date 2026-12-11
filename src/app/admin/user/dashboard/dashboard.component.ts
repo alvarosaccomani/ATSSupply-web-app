@@ -26,7 +26,8 @@ import { MapComponent, MapMarker, HeatPoint } from '@components/map/map';
 import {
   OrderCommissionType,
   OrderInterface,
-  OrderStatus as BackendOrderStatus
+  OrderStatus as BackendOrderStatus,
+  PaymentMethod
 } from '@interfaces/order';
 import { ProductionOrderInterface } from '@interfaces/production-order';
 import { MachineInterface } from '@interfaces/machine';
@@ -65,6 +66,9 @@ export interface DashboardOrderItem {
   totalUnits: number;
   status: OrderStatus;
   rawStatus: BackendOrderStatus | string;
+  paymentMethod?: PaymentMethod | null;
+  cashAmount: number;
+  transferAmount: number;
   commissionType: OrderCommissionType;
   commissionRate: number;
   commissionAmount: number;
@@ -388,6 +392,26 @@ export class DashboardComponent {
       .reduce((acc, order) => acc + order.total, 0)
   );
 
+  readonly kpiCashCollected = computed<number>(() =>
+    this.orders()
+      .filter((order) => order.rawStatus === 'PAGADO')
+      .reduce((acc, order) => {
+        if (order.cashAmount > 0) return acc + order.cashAmount;
+        if (order.paymentMethod === 'EFECTIVO' || !order.paymentMethod) return acc + order.total;
+        return acc;
+      }, 0)
+  );
+
+  readonly kpiTransferCollected = computed<number>(() =>
+    this.orders()
+      .filter((order) => order.rawStatus === 'PAGADO')
+      .reduce((acc, order) => {
+        if (order.transferAmount > 0) return acc + order.transferAmount;
+        if (order.paymentMethod === 'TRANSFERENCIA') return acc + order.total;
+        return acc;
+      }, 0)
+  );
+
   readonly kpiPendingAmount = computed<number>(() =>
     this.orders()
       .filter((order) => order.rawStatus !== 'PAGADO' && order.rawStatus !== 'CANCELADO')
@@ -545,6 +569,9 @@ export class DashboardComponent {
                 totalUnits: totalUnits || 0,
                 status: this._mapToDashboardStatus(ord.ord_status as BackendOrderStatus),
                 rawStatus: ord.ord_status,
+                paymentMethod: ord.ord_paymentmethod || null,
+                cashAmount: Number(ord.ord_cashamount) || 0,
+                transferAmount: Number(ord.ord_transferamount) || 0,
                 commissionType: (ord.ord_commissiontype || 'NONE') as OrderCommissionType,
                 commissionRate: Number(ord.ord_commissionrate) || 0,
                 commissionAmount: Number(ord.ord_commissionamount) || 0

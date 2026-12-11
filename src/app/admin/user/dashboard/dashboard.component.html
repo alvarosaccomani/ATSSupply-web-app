@@ -113,6 +113,9 @@
         <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-center" style="background: #dcfce7;">
           <small class="text-success d-block">Caja Cobrada (Pagado)</small>
           <span class="fw-bold fs-4 text-success">{{ formatMoney(kpiPaidAmount()) }}</span>
+          <small class="text-success d-block mt-1" style="font-size: 0.72rem;">
+            Efec: {{ formatMoney(kpiCashCollected()) }} | Transf: {{ formatMoney(kpiTransferCollected()) }}
+          </small>
         </div>
       </div>
       <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
