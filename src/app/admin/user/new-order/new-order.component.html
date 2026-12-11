@@ -277,6 +277,56 @@
             <option value="ENTREGADO DEBE">ENTREGADO DEBE</option>
           </select>
         </div>
+
+        @if (orderStatus() === 'PAGADO') {
+          <div class="mb-3 p-2 bg-light rounded border">
+            <label class="fw-semibold small mb-1 d-block">Medio de pago</label>
+            <div class="btn-group btn-group-sm w-100" role="group">
+              <button
+                type="button"
+                class="btn"
+                [ngClass]="paymentMethod() === 'EFECTIVO' ? 'btn-success' : 'btn-outline-secondary'"
+                (click)="paymentMethod.set('EFECTIVO')"
+              >Efectivo</button>
+              <button
+                type="button"
+                class="btn"
+                [ngClass]="paymentMethod() === 'TRANSFERENCIA' ? 'btn-info text-white' : 'btn-outline-secondary'"
+                (click)="paymentMethod.set('TRANSFERENCIA')"
+              >Transferencia</button>
+              <button
+                type="button"
+                class="btn"
+                [ngClass]="paymentMethod() === 'MIXTO' ? 'btn-primary' : 'btn-outline-secondary'"
+                (click)="paymentMethod.set('MIXTO'); cashAmount.set(cashAmount() > 0 ? cashAmount() : totalAmount() / 2)"
+              >Mixto</button>
+            </div>
+            @if (paymentMethod() === 'MIXTO') {
+              <div class="row g-2 mt-2">
+                <div class="col-6">
+                  <label class="form-label small text-muted mb-1">Efectivo ($)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    class="form-control form-control-sm"
+                    [ngModel]="cashAmount()"
+                    (ngModelChange)="cashAmount.set(+$event || 0)"
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label small text-muted mb-1">Transferencia ($)</label>
+                  <input
+                    type="number"
+                    class="form-control form-control-sm bg-white"
+                    [value]="transferAmount()"
+                    readonly
+                  />
+                </div>
+              </div>
+            }
+          </div>
+        }
       }
 
       <!-- Chofer Asignado (Opcional) -->

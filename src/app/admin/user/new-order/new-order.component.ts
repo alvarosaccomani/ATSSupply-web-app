@@ -14,7 +14,7 @@ import { CompanySettingsService } from '@services/company-settings';
 import { UserRolesCompanyService } from '@services/user-roles-company';
 import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
 import { CustomerSearchSelect } from '@components/customer-search-select/customer-search-select';
-import { DriverAssignmentMode, OrderCreateInput, OrderStatus } from '@interfaces/order';
+import { DriverAssignmentMode, OrderCreateInput, OrderStatus, PaymentMethod } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 
@@ -96,6 +96,11 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly draftQuantities = signal<Record<string, number>>({});
 
   readonly orderStatus = signal<string>('PENDIENTE DE ENTREGA');
+  readonly paymentMethod = signal<PaymentMethod>('EFECTIVO');
+  readonly cashAmount = signal<number>(0);
+  readonly transferAmount = computed<number>(() =>
+    Math.max(0, Number((this.totalAmount() - this.cashAmount()).toFixed(2)))
+  );
   readonly orderNotes = signal<string>('');
   readonly orderRequiresInvoice = signal<boolean>(false);
   readonly scheduledDate = signal<string>(getLocalDateYmd());
@@ -422,6 +427,8 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.draftQuantities.set(initialDraft);
     this.orderNotes.set('');
     this.orderStatus.set('PENDIENTE DE ENTREGA');
+    this.paymentMethod.set('EFECTIVO');
+    this.cashAmount.set(0);
     this.scheduledDate.set(getLocalDateYmd());
     this.selectedDriverUuid.set('');
     this.orderRequiresInvoice.set(Boolean(this.selectedCustomer()?.requiresInvoice));
@@ -603,6 +610,32 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       if (rawStatus === 'ENTREGADO DEBE') backendStatus = 'ENTREGADO_DEBE';
     }
 
+    let ord_paymentmethod: PaymentMethod | undefined;
+    let ord_cashamount: number | undefined;
+    let ord_transferamount: number | undefined;
+    if (backendStatus === 'PAGADO') {
+      const total = this.totalAmount();
+      const method = this.paymentMethod();
+      ord_paymentmethod = method;
+      if (method === 'EFECTIVO') {
+        ord_cashamount = total;
+        ord_transferamount = 0;
+      } else if (method === 'TRANSFERENCIA') {
+        ord_cashamount = 0;
+        ord_transferamount = total;
+      } else {
+        const cash = Number(this.cashAmount()) || 0;
+        const transfer = Number(this.transferAmount()) || 0;
+        if (cash <= 0 || transfer <= 0 || Math.abs(cash + transfer - total) >= 0.01) {
+          this.isSubmitting.set(false);
+          this.errorMessage.set('En pago mixto, Efectivo y Transferencia deben ser mayores a 0 y sumar el total.');
+          return;
+        }
+        ord_cashamount = cash;
+        ord_transferamount = transfer;
+      }
+    }
+
     const orderPayload: OrderCreateInput = {
       cmp_uuid,
       cus_uuid,
@@ -612,6 +645,9 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       ord_requiresinvoice: this.orderRequiresInvoice(),
       ord_notes: this.orderNotes().trim() || null,
       ord_status: backendStatus,
+      ...(backendStatus === 'PAGADO'
+        ? { ord_paymentmethod, ord_cashamount, ord_transferamount }
+        : {}),
       details: this.cartItems().map((item) => ({
         prd_uuid: item.productId,
         ordd_quantity: item.quantity,
