@@ -19,7 +19,7 @@ import { ProductService } from '@services/products';
 import { OrderHistoryService } from '@services/order-history';
 import { UserRolesCompanyService } from '@services/user-roles-company';
 import { OrdersCalendar } from '@components/orders-calendar/orders-calendar';
-import { OrderInterface, OrderStatus } from '@interfaces/order';
+import { OrderInterface, OrderStatus, PaymentMethod } from '@interfaces/order';
 import { CustomerInterface } from '@interfaces/customer';
 import { ProductInterface } from '@interfaces/product';
 import { OrderHistoryInterface } from '@interfaces/order-history';
@@ -137,6 +137,7 @@ export class Orders implements OnInit {
 
   // Filtros reactivos
   readonly selectedStatus = signal<string>('');
+  readonly selectedPaymentMethod = signal<PaymentMethod | ''>('');
   readonly selectedCustomerUuid = signal<string>('');
   readonly selectedDriverUuid = signal<string>('');
   readonly selectedSellerUuid = signal<string>('');
@@ -264,6 +265,32 @@ export class Orders implements OnInit {
       .reduce((sum, o) => sum + Number(o.ord_totalamount || 0), 0);
   });
 
+  readonly kpiCashCollected = computed<number>(() => {
+    return this.filteredOrders()
+      .filter((o) => o.ord_status === 'PAGADO')
+      .reduce((sum, o) => {
+        const cash = Number(o.ord_cashamount || 0);
+        if (cash > 0) return sum + cash;
+        if (o.ord_paymentmethod === 'EFECTIVO' || !o.ord_paymentmethod) {
+          return sum + Number(o.ord_totalamount || 0);
+        }
+        return sum;
+      }, 0);
+  });
+
+  readonly kpiTransferCollected = computed<number>(() => {
+    return this.filteredOrders()
+      .filter((o) => o.ord_status === 'PAGADO')
+      .reduce((sum, o) => {
+        const transfer = Number(o.ord_transferamount || 0);
+        if (transfer > 0) return sum + transfer;
+        if (o.ord_paymentmethod === 'TRANSFERENCIA') {
+          return sum + Number(o.ord_totalamount || 0);
+        }
+        return sum;
+      }, 0);
+  });
+
   readonly kpiTotalPending = computed<number>(() => {
     return this.filteredOrders()
       .filter((o) => o.ord_status === 'PENDIENTE_DE_ENTREGA' || o.ord_status === 'ENTREGADO_DEBE' || o.ord_status === 'CUENTA_CORRIENTE')
@@ -373,6 +400,7 @@ export class Orders implements OnInit {
     }
 
     if (this.selectedStatus()) filters.status = this.selectedStatus();
+    if (this.selectedPaymentMethod()) filters.paymentMethod = this.selectedPaymentMethod();
     if (this.selectedCustomerUuid()) filters.cus_uuid = this.selectedCustomerUuid();
     if (this.selectedDriverUuid() && this.selectedDriverUuid() !== 'UNASSIGNED') {
       filters.usr_uuid_driver = this.selectedDriverUuid();
@@ -414,6 +442,7 @@ export class Orders implements OnInit {
 
   public resetFilters(): void {
     this.selectedStatus.set('');
+    this.selectedPaymentMethod.set('');
     this.selectedCustomerUuid.set('');
     this.selectedDriverUuid.set('');
     this.selectedSellerUuid.set('');
