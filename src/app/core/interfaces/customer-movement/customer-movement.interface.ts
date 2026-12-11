@@ -1,3 +1,5 @@
+import { PaymentMethod } from '@interfaces/order';
+
 export type CustomerMovementType =
   | 'ORDER_DEBIT'
   | 'PAYMENT_CREDIT'
@@ -15,7 +17,9 @@ export interface CustomerMovementInterface {
   cusm_previousbalance: number;
   cusm_newbalance: number;
   ord_uuid?: string | null;
-  cusm_paymentmethod?: string | null;
+  cusm_paymentmethod?: PaymentMethod | null;
+  cusm_cashamount?: number;
+  cusm_transferamount?: number;
   cusm_receiptnumber?: string | null;
   cusm_notes?: string | null;
   cusm_createdat?: Date | string;
@@ -43,6 +47,9 @@ export interface RegisterPaymentDTO {
   cus_uuid: string;
   amount: number;
   payment_method?: string | null;
+  cusm_paymentmethod?: PaymentMethod | null;
+  cusm_cashamount?: number;
+  cusm_transferamount?: number;
   receipt_number?: string | null;
   notes?: string | null;
 }
