@@ -4,7 +4,7 @@ import { CompanyInterface } from '@interfaces/company';
 import { UserRolCompanyInterface, UserRolCompanyResultsInterface } from '@interfaces/user-rol-company';
 import { UserRolesCompanyService } from './user-roles-company';
 
-export type UserRole = 'SYSADMIN' | 'OWNER' | 'SELLER' | 'DRIVER';
+export type UserRole = 'SYSADMIN' | 'OWNER' | 'SELLER' | 'DRIVER' | 'PRODUCTION';
 
 const STORAGE_KEYS = {
   ACTIVE_COMPANY: 'ats_active_company',
@@ -57,6 +57,7 @@ export class CompanyContextService {
   readonly isOwner = computed<boolean>(() => this.activeRole() === 'OWNER' || this.activeRole() === 'SYSADMIN');
   readonly isSeller = computed<boolean>(() => this.activeRole() === 'SELLER');
   readonly isDriver = computed<boolean>(() => this.activeRole() === 'DRIVER');
+  readonly isProduction = computed<boolean>(() => this.activeRole() === 'PRODUCTION');
 
   // Determina si el usuario tiene asignado el rol SYSADMIN en alguna compañía o contexto
   readonly hasSysAdminRole = computed<boolean>(() => {
@@ -86,13 +87,14 @@ export class CompanyContextService {
       SYSADMIN: 'Administrador de Sistema (Sysadmin)',
       OWNER: 'Dueño / Admin',
       SELLER: 'Vendedor (Calle)',
-      DRIVER: 'Repartidor (Camioneta)'
+      DRIVER: 'Repartidor (Camioneta)',
+      PRODUCTION: 'Operario / Producción'
     };
     return defaultLabels[this.activeRole()];
   });
 
   // Capacidades operativas según rol y módulos activos
-  readonly canProduce = computed<boolean>(() => this.hasProduction() && this.isOwner());
+  readonly canProduce = computed<boolean>(() => this.hasProduction() && (this.isOwner() || this.isProduction()));
   readonly canTakeOrders = computed<boolean>(() => this.hasSales() && (this.isOwner() || this.isSeller()));
   readonly canDeliver = computed<boolean>(() => this.hasSales() && (this.isOwner() || this.isDriver()));
 
@@ -275,6 +277,17 @@ export class CompanyContextService {
       lower.includes('logistica')
     ) {
       return 'DRIVER';
+    }
+    if (
+      lower.includes('produccion') ||
+      lower.includes('producción') ||
+      lower.includes('production') ||
+      lower.includes('operario') ||
+      lower.includes('fabrica') ||
+      lower.includes('fábrica') ||
+      lower.includes('planta')
+    ) {
+      return 'PRODUCTION';
     }
     return 'OWNER';
   }
