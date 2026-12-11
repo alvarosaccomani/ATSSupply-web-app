@@ -368,10 +368,31 @@
                   >
                     <option value="EFECTIVO">Efectivo</option>
                     <option value="TRANSFERENCIA">Transferencia</option>
-                    <option value="CHEQUE">Cheque</option>
-                    <option value="OTRO">Otro</option>
+                    <option value="MIXTO">Mixto (Efectivo + Transf.)</option>
                   </select>
                 </div>
+                @if (paymentMethod() === 'MIXTO') {
+                  <div class="col-12 col-md-4">
+                    <label class="form-label small fw-semibold">Efectivo ($)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      class="form-control form-control-sm"
+                      [ngModel]="paymentCashAmount()"
+                      (ngModelChange)="paymentCashAmount.set(+$event || 0)"
+                    />
+                  </div>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label small fw-semibold">Transferencia ($)</label>
+                    <input
+                      type="number"
+                      class="form-control form-control-sm bg-light"
+                      [value]="paymentTransferAmount()"
+                      readonly
+                    />
+                  </div>
+                }
                 <div class="col-12 col-md-4">
                   <label class="form-label small fw-semibold">N° Recibo / Comprobante</label>
                   <input
@@ -460,6 +481,19 @@
                         @if (m.cusm_receiptnumber) {
                           <span class="badge bg-light text-dark border ms-1">
                             {{ m.cusm_receiptnumber }}
+                          </span>
+                        }
+                        @if (m.cusm_type === 'PAYMENT_CREDIT' && m.cusm_paymentmethod) {
+                          <span class="badge bg-light text-dark border ms-1">
+                            @if (m.cusm_paymentmethod === 'EFECTIVO') {
+                              Efectivo
+                            } @else if (m.cusm_paymentmethod === 'TRANSFERENCIA') {
+                              Transferencia
+                            } @else if (m.cusm_paymentmethod === 'MIXTO') {
+                              Mixto: Efec ${{ (m.cusm_cashamount || 0) | number:'1.2-2' }} / Transf ${{ (m.cusm_transferamount || 0) | number:'1.2-2' }}
+                            } @else {
+                              {{ m.cusm_paymentmethod }}
+                            }
                           </span>
                         }
                       </td>

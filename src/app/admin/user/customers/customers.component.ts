@@ -8,6 +8,7 @@ import { CompanyContextService } from '@services/company-context';
 import { CustomerMovementsService } from '@services/customer-movements';
 import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
 import { PriceTierInterface } from '@interfaces/price-tier';
+import { PaymentMethod } from '@interfaces/order';
 import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
 import { CustomerMovementInterface } from '@interfaces/customer-movement';
 
@@ -76,7 +77,11 @@ export class CustomersComponent implements OnInit {
   // Formulario de Cobranza / Pago en Cuenta Corriente
   readonly showPaymentForm = signal<boolean>(false);
   readonly paymentAmount = signal<number | null>(null);
-  readonly paymentMethod = signal<string>('EFECTIVO');
+  readonly paymentMethod = signal<PaymentMethod>('EFECTIVO');
+  readonly paymentCashAmount = signal<number>(0);
+  readonly paymentTransferAmount = computed<number>(() =>
+    Math.max(0, Number(((Number(this.paymentAmount()) || 0) - this.paymentCashAmount()).toFixed(2)))
+  );
   readonly paymentReceipt = signal<string>('');
   readonly paymentNotes = signal<string>('');
   readonly isSubmittingPayment = signal<boolean>(false);
@@ -372,6 +377,18 @@ export class CustomersComponent implements OnInit {
       return;
     }
 
+    const method = this.paymentMethod();
+    let cusm_cashamount = method === 'EFECTIVO' ? amount : 0;
+    let cusm_transferamount = method === 'TRANSFERENCIA' ? amount : 0;
+    if (method === 'MIXTO') {
+      cusm_cashamount = Number(this.paymentCashAmount()) || 0;
+      cusm_transferamount = Number(this.paymentTransferAmount()) || 0;
+      if (cusm_cashamount <= 0 || cusm_transferamount <= 0 || Math.abs(cusm_cashamount + cusm_transferamount - amount) >= 0.01) {
+        this.statementError.set('En pago mixto, Efectivo y Transferencia deben ser mayores a 0 y sumar el monto total.');
+        return;
+      }
+    }
+
     this.isSubmittingPayment.set(true);
     this.statementError.set(null);
     this.statementSuccess.set(null);
@@ -380,7 +397,10 @@ export class CustomersComponent implements OnInit {
       cmp_uuid,
       cus_uuid: customer.id,
       amount,
-      payment_method: this.paymentMethod(),
+      payment_method: method,
+      cusm_paymentmethod: method,
+      cusm_cashamount,
+      cusm_transferamount,
       receipt_number: this.paymentReceipt().trim() || null,
       notes: this.paymentNotes().trim() || 'Cobranza en cuenta corriente'
     }).subscribe({
@@ -389,6 +409,7 @@ export class CustomersComponent implements OnInit {
         this.statementSuccess.set(`Cobranza de $${amount} registrada con éxito.`);
         this.showPaymentForm.set(false);
         this.paymentAmount.set(null);
+        this.paymentCashAmount.set(0);
         this.paymentReceipt.set('');
         this.paymentNotes.set('');
 
