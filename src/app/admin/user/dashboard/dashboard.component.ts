@@ -107,6 +107,7 @@ export class DashboardComponent {
 
   readonly isOwner = this._companyContext.isOwner;
   readonly isSeller = this._companyContext.isSeller;
+  readonly isProduction = this._companyContext.isProduction;
   readonly showProduction = this._companyContext.canProduce;
   readonly showSales = this._companyContext.hasSales;
   readonly role = this._companyContext.activeRole;

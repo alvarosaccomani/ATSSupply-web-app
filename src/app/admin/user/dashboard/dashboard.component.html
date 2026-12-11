@@ -93,8 +93,8 @@
   </div>
 }
 
-<!-- KPIs de Caja y Cierre Diario (Solo visible si el módulo de ventas está activo) -->
-@if (showSales()) {
+<!-- KPIs de Caja y Cierre Diario (Solo visible si el módulo de ventas está activo y no es Producción) -->
+@if (showSales() && !isProduction()) {
   <div class="ats-card p-3 p-lg-4 mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <span class="fw-bold">
@@ -277,6 +277,7 @@
 <!-- Distribución a Dos Columnas: Pedidos del Día y Últimos Lotes de Producción -->
 <div class="row g-4">
   <!-- Pedidos del Día -->
+  @if (!isProduction()) {
   <div [class]="showProduction() ? 'col-12 col-lg-8' : 'col-12'">
     <div class="d-flex justify-content-between align-items-center mb-2">
       <h6 class="fw-bold mb-0 text-uppercase text-muted" style="font-size: 0.8rem;">
@@ -345,6 +346,7 @@
       }
     </div>
   </div>
+  }
 
   <!-- Últimos Lotes Producidos (Visible si producción está activa) -->
   @if (showProduction()) {
