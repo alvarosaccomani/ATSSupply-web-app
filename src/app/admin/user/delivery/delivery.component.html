@@ -813,15 +813,38 @@
                 </button>
               } @else {
                 <!-- Cliente sin Cuenta Corriente: Opciones de cobranza en mano -->
-                <button
-                  type="button"
-                  class="btn btn-success btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
-                  [disabled]="isOrderBlockedByNoStock(order.id)"
-                  (click)="markDeliveryStatus(order.id, 'PAGADO')"
-                >
-                  <i class="bi bi-cash-stack fs-5"></i>
-                  <span class="fw-semibold">Cobrado / Pagado</span>
-                </button>
+                <div class="d-flex flex-grow-1 gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-success btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                    [disabled]="isOrderBlockedByNoStock(order.id)"
+                    (click)="markDeliveryStatus(order.id, 'PAGADO', 'EFECTIVO')"
+                    title="Cobrar en Efectivo"
+                  >
+                    <i class="bi bi-cash"></i>
+                    <span class="fw-semibold">Efectivo</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-info btn-sm text-white flex-grow-1 d-flex align-items-center justify-content-center gap-1 shadow-sm py-2"
+                    [disabled]="isOrderBlockedByNoStock(order.id)"
+                    (click)="markDeliveryStatus(order.id, 'PAGADO', 'TRANSFERENCIA')"
+                    title="Cobrar por Transferencia"
+                  >
+                    <i class="bi bi-bank"></i>
+                    <span class="fw-semibold">Transf.</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-success btn-sm d-flex align-items-center justify-content-center gap-1 shadow-sm py-2 px-2"
+                    [disabled]="isOrderBlockedByNoStock(order.id)"
+                    (click)="openMixedPaymentModal(order)"
+                    title="Cobro Mixto (Efectivo + Transferencia)"
+                  >
+                    <i class="bi bi-pie-chart"></i>
+                    <span class="fw-semibold">Mixto</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -866,8 +889,19 @@
                   <span class="fw-semibold text-dark">{{ order.customerName }}</span>
                   <small class="text-muted d-block">{{ order.detailSummary }}</small>
                 </div>
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
                   <span class="fw-bold text-dark">{{ formatMoney(order.total) }}</span>
+                  @if (order.status === 'PAGADO' && order.paymentMethod) {
+                    <span class="badge bg-light text-dark border rounded-pill" style="font-size: 0.7rem;">
+                      @if (order.paymentMethod === 'EFECTIVO') {
+                        Efectivo
+                      } @else if (order.paymentMethod === 'TRANSFERENCIA') {
+                        Transferencia
+                      } @else {
+                        Mixto: Efec {{ formatMoney(order.cashAmount || 0) }} / Transf {{ formatMoney(order.transferAmount || 0) }}
+                      }
+                    </span>
+                  }
                   <span
                     class="badge rounded-pill fw-semibold px-2 py-1"
                     style="font-size: 0.72rem;"
@@ -1148,6 +1182,58 @@
           </div>
         </div>
 
+        @if (!editOrder.hasCredit) {
+          <div class="px-4 py-2 border-top bg-light">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <span class="small fw-semibold text-dark">Medio de pago (si se cobra):</span>
+              <div class="btn-group btn-group-sm" role="group">
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="editPaymentMethod() === 'EFECTIVO' ? 'btn-success' : 'btn-outline-secondary'"
+                  (click)="setEditPaymentMethod('EFECTIVO')"
+                >Efectivo</button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="editPaymentMethod() === 'TRANSFERENCIA' ? 'btn-info text-white' : 'btn-outline-secondary'"
+                  (click)="setEditPaymentMethod('TRANSFERENCIA')"
+                >Transferencia</button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="editPaymentMethod() === 'MIXTO' ? 'btn-primary' : 'btn-outline-secondary'"
+                  (click)="setEditPaymentMethod('MIXTO')"
+                >Mixto</button>
+              </div>
+            </div>
+            @if (editPaymentMethod() === 'MIXTO') {
+              <div class="row g-2 mt-2">
+                <div class="col-6">
+                  <label class="form-label small text-muted mb-1">Efectivo ($)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    class="form-control form-control-sm"
+                    [value]="editCashAmount()"
+                    (input)="onEditCashInput($event)"
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label small text-muted mb-1">Transferencia ($)</label>
+                  <input
+                    type="number"
+                    class="form-control form-control-sm bg-white"
+                    [value]="editTransferAmount()"
+                    readonly
+                  />
+                </div>
+              </div>
+            }
+          </div>
+        }
+
         <div class="modal-footer border-top py-2 px-4 bg-light d-flex flex-wrap justify-content-between gap-2">
           <button
             type="button"
@@ -1204,6 +1290,60 @@
               </button>
             }
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL COBRO MIXTO -->
+@if (isMixedPaymentModalOpen() && mixedPaymentOrder(); as mixedOrder) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header border-bottom py-2 px-3">
+          <h6 class="modal-title fw-bold text-dark mb-0">
+            <i class="bi bi-pie-chart text-success me-1"></i>
+            Cobro Mixto {{ mixedOrder.orderNumber }}
+          </h6>
+          <button type="button" class="btn-close btn-sm" (click)="closeMixedPaymentModal()"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div class="small text-muted mb-2">
+            Total a cobrar: <strong class="text-dark">{{ formatMoney(mixedOrder.total) }}</strong>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Efectivo ($)</label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              class="form-control form-control-sm"
+              [value]="mixedCashAmount()"
+              (input)="onMixedCashInput($event)"
+            />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Transferencia ($)</label>
+            <input
+              type="number"
+              class="form-control form-control-sm bg-light"
+              [value]="mixedTransferAmount()"
+              readonly
+            />
+          </div>
+          @if (mixedPaymentError()) {
+            <div class="alert alert-danger py-1 px-2 small mb-0">{{ mixedPaymentError() }}</div>
+          }
+        </div>
+        <div class="modal-footer border-top py-2 px-3 d-flex justify-content-between">
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="closeMixedPaymentModal()">
+            Cancelar
+          </button>
+          <button type="button" class="btn btn-success btn-sm fw-semibold" (click)="confirmMixedPayment()">
+            Confirmar Cobro
+          </button>
         </div>
       </div>
     </div>

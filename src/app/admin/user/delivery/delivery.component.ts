@@ -19,7 +19,7 @@ import { AuthService } from '@services/auth';
 import { RouteOptimizerService, RouteOptimizationResult } from '@services/route-optimizer';
 import { DepositsService } from '@services/deposits';
 import { MapComponent, MapMarker } from '@components/map/map';
-import { DriverAssignmentMode, OrderInterface, OrderStatus, OrderUpdateInput } from '@interfaces/order';
+import { DriverAssignmentMode, OrderInterface, OrderStatus, OrderUpdateInput, PaymentMethod } from '@interfaces/order';
 import { ProductInterface } from '@interfaces/product';
 import { CustomerStreetSide } from '@interfaces/customer';
 import { DepositInterface } from '@interfaces/deposit';
@@ -57,6 +57,9 @@ export interface DeliveryOrderItem {
   requiresInvoice: boolean;
   total: number;
   status: DeliveryStatus;
+  paymentMethod?: PaymentMethod | null;
+  cashAmount?: number;
+  transferAmount?: number;
   hasCredit: boolean;
   driverUuid?: string | null;
   driverName?: string | null;
@@ -972,6 +975,9 @@ export class DeliveryComponent implements OnInit, OnDestroy {
               requiresInvoice: Boolean(ord.ord_requiresinvoice || (ord as any).customer?.cus_requiresinvoice),
               total: Number(ord.ord_totalamount) || 0,
               status: this._mapToDeliveryStatus(ord.ord_status as OrderStatus),
+              paymentMethod: ord.ord_paymentmethod || null,
+              cashAmount: Number(ord.ord_cashamount) || 0,
+              transferAmount: Number(ord.ord_transferamount) || 0,
               hasCredit: Boolean((ord as any).customer?.cus_hascredit),
               driverUuid: ord.usr_uuid_driver || null,
               driverName,
@@ -1379,6 +1385,8 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this.editScheduledDate.set(order.scheduledDate || getLocalDateYmd());
     this.editChangeReason.set('');
     this.editSelectedProductToAdd.set('');
+    this.editPaymentMethod.set(order.paymentMethod || 'EFECTIVO');
+    this.editCashAmount.set(order.cashAmount || 0);
     this.editErrorMessage.set(null);
     this.isEditModalOpen.set(true);
   }
@@ -1390,6 +1398,8 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this.editDraftItems.set([]);
     this.editChangeReason.set('');
     this.editSelectedProductToAdd.set('');
+    this.editPaymentMethod.set('EFECTIVO');
+    this.editCashAmount.set(0);
     this.editErrorMessage.set(null);
   }
 
@@ -1478,6 +1488,66 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     this.editChangeReason.set((event.target as HTMLInputElement).value);
   }
 
+  public readonly isMixedPaymentModalOpen = signal<boolean>(false);
+  public readonly mixedPaymentOrder = signal<DeliveryOrderItem | null>(null);
+  public readonly mixedCashAmount = signal<number>(0);
+  public readonly mixedTransferAmount = computed<number>(() => {
+    const ord = this.mixedPaymentOrder();
+    if (!ord) return 0;
+    return Math.max(0, Number((ord.total - this.mixedCashAmount()).toFixed(2)));
+  });
+  public readonly mixedPaymentError = signal<string | null>(null);
+
+  public readonly editPaymentMethod = signal<PaymentMethod>('EFECTIVO');
+  public readonly editCashAmount = signal<number>(0);
+  public readonly editTransferAmount = computed<number>(() =>
+    Math.max(0, Number((this.editDraftTotal() - this.editCashAmount()).toFixed(2)))
+  );
+
+  public openMixedPaymentModal(order: DeliveryOrderItem): void {
+    this.mixedPaymentOrder.set(order);
+    this.mixedCashAmount.set(Math.floor(order.total / 2));
+    this.mixedPaymentError.set(null);
+    this.isMixedPaymentModalOpen.set(true);
+  }
+
+  public closeMixedPaymentModal(): void {
+    this.isMixedPaymentModalOpen.set(false);
+    this.mixedPaymentOrder.set(null);
+    this.mixedPaymentError.set(null);
+  }
+
+  public onMixedCashInput(event: Event): void {
+    const val = Number((event.target as HTMLInputElement).value);
+    this.mixedCashAmount.set(Number.isFinite(val) && val >= 0 ? val : 0);
+    this.mixedPaymentError.set(null);
+  }
+
+  public confirmMixedPayment(): void {
+    const order = this.mixedPaymentOrder();
+    if (!order) return;
+    const cash = Number(this.mixedCashAmount()) || 0;
+    const transfer = Number(this.mixedTransferAmount()) || 0;
+    if (cash <= 0 || transfer <= 0 || Math.abs(cash + transfer - order.total) >= 0.01) {
+      this.mixedPaymentError.set('Efectivo y Transferencia deben ser mayores a 0 y sumar el total.');
+      return;
+    }
+    this.closeMixedPaymentModal();
+    this.markDeliveryStatus(order.id, 'PAGADO', 'MIXTO', cash, transfer);
+  }
+
+  public setEditPaymentMethod(method: PaymentMethod): void {
+    this.editPaymentMethod.set(method);
+    if (method === 'MIXTO' && this.editCashAmount() <= 0) {
+      this.editCashAmount.set(Math.floor(this.editDraftTotal() / 2));
+    }
+  }
+
+  public onEditCashInput(event: Event): void {
+    const val = Number((event.target as HTMLInputElement).value);
+    this.editCashAmount.set(Number.isFinite(val) && val >= 0 ? val : 0);
+  }
+
   public submitOrderModification(targetStatus?: DeliveryStatus): void {
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     const order = this.editingOrder();
@@ -1509,6 +1579,23 @@ export class DeliveryComponent implements OnInit, OnDestroy {
 
     if (targetStatus) {
       payload.ord_status = this._mapToBackendStatus(targetStatus);
+      if (targetStatus === 'PAGADO') {
+        const total = this.editDraftTotal();
+        const method = this.editPaymentMethod();
+        let cash = method === 'EFECTIVO' ? total : 0;
+        let transfer = method === 'TRANSFERENCIA' ? total : 0;
+        if (method === 'MIXTO') {
+          cash = Number(this.editCashAmount()) || 0;
+          transfer = Number(this.editTransferAmount()) || 0;
+          if (cash <= 0 || transfer <= 0 || Math.abs(cash + transfer - total) >= 0.01) {
+            this.editErrorMessage.set('En pago mixto, Efectivo y Transferencia deben ser mayores a 0 y sumar el total.');
+            return;
+          }
+        }
+        payload.ord_paymentmethod = method;
+        payload.ord_cashamount = cash;
+        payload.ord_transferamount = transfer;
+      }
     }
 
     this.isSavingEdit.set(true);
@@ -1572,18 +1659,54 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     });
   }
 
-  public markDeliveryStatus(orderId: string, status: DeliveryStatus): void {
+  public markDeliveryStatus(
+    orderId: string,
+    status: DeliveryStatus,
+    paymentMethod?: PaymentMethod,
+    cashAmount?: number,
+    transferAmount?: number
+  ): void {
     if (this.isOrderBlockedByNoStock(orderId)) return;
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     if (!cmp_uuid) return;
 
     const previousOrder = this.orders().find((o) => o.id === orderId);
     const previousStatus = previousOrder?.status;
+    const orderTotal = previousOrder?.total || 0;
+    const effectiveMethod: PaymentMethod | undefined =
+      status === 'PAGADO' ? paymentMethod || 'EFECTIVO' : undefined;
+    const effectiveCash =
+      effectiveMethod === 'EFECTIVO'
+        ? orderTotal
+        : effectiveMethod === 'MIXTO'
+          ? Number(cashAmount) || 0
+          : 0;
+    const effectiveTransfer =
+      effectiveMethod === 'TRANSFERENCIA'
+        ? orderTotal
+        : effectiveMethod === 'MIXTO'
+          ? Number(transferAmount) || 0
+          : 0;
 
     // Actualización optimista en memoria
     const nowIso = new Date().toISOString();
     this.orders.update((list) =>
-      list.map((order) => (order.id === orderId ? { ...order, status, updatedAt: nowIso } : order))
+      list.map((order) =>
+        order.id === orderId
+          ? {
+              ...order,
+              status,
+              updatedAt: nowIso,
+              ...(effectiveMethod
+                ? {
+                    paymentMethod: effectiveMethod,
+                    cashAmount: effectiveCash,
+                    transferAmount: effectiveTransfer
+                  }
+                : {})
+            }
+          : order
+      )
     );
 
     // Mapeo a convención del backend
@@ -1598,7 +1721,18 @@ export class DeliveryComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this._orderService.updateOrder(cmp_uuid, orderId, { ord_status: backendStatus }).subscribe({
+    const updatePayload: OrderUpdateInput = {
+      ord_status: backendStatus,
+      ...(effectiveMethod
+        ? {
+            ord_paymentmethod: effectiveMethod,
+            ord_cashamount: effectiveCash,
+            ord_transferamount: effectiveTransfer
+          }
+        : {})
+    };
+
+    this._orderService.updateOrder(cmp_uuid, orderId, updatePayload).subscribe({
       next: () => {
         if (this.isOnline()) {
           this.loadCameraProducts(cmp_uuid);
