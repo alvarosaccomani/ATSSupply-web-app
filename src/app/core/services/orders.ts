@@ -7,7 +7,8 @@ import {
   OrderInterface,
   OrderResultsInterface,
   OrderSingleResultInterface,
-  OrderUpdateInput
+  OrderUpdateInput,
+  PaymentMethod
 } from '@interfaces/order';
 import { ProductInterface } from '@interfaces/product';
 
@@ -90,6 +91,7 @@ export function computeOrdersStockDeficit(
 
 export interface OrderFilters {
   status?: string;
+  paymentMethod?: PaymentMethod | '';
   cus_uuid?: string;
   usr_uuid_seller?: string;
   usr_uuid_driver?: string;
@@ -185,6 +187,7 @@ export class OrderService {
       }
     } else if (filters && typeof filters === 'object') {
       if (filters.status) params = params.set('status', filters.status);
+      if (filters.paymentMethod) params = params.set('paymentMethod', filters.paymentMethod);
       if (filters.cus_uuid) params = params.set('cus_uuid', filters.cus_uuid);
       if (filters.usr_uuid_seller) params = params.set('usr_uuid_seller', filters.usr_uuid_seller);
       if (filters.usr_uuid_driver) params = params.set('usr_uuid_driver', filters.usr_uuid_driver);
