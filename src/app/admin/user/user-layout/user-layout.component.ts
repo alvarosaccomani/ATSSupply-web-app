@@ -77,6 +77,7 @@ export class UserLayoutComponent {
   // Permisos según rol real y módulos operativos
   readonly isOwner = this.companyContext.isOwner;
   readonly isSeller = this.companyContext.isSeller;
+  readonly isProduction = this.companyContext.isProduction;
   readonly showProduction = this.companyContext.canProduce;
   readonly showOrders = this.companyContext.canTakeOrders;
   readonly showDelivery = this.companyContext.canDeliver;
@@ -91,7 +92,7 @@ export class UserLayoutComponent {
   );
   readonly showPriceTiers = computed<boolean>(() => this.isOwner());
   readonly showMachines = computed<boolean>(
-    () => this.companyContext.hasProduction() && this.isOwner()
+    () => this.companyContext.hasProduction() && (this.isOwner() || this.isProduction())
   );
   readonly showDeposits = computed<boolean>(() => this.isOwner());
   readonly showStockMovements = computed<boolean>(() => this.isOwner());
