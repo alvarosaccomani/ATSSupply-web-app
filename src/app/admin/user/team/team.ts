@@ -855,8 +855,16 @@ export class Team implements OnInit {
     if (name.includes('CHOFER') || name.includes('DRIVER') || name.includes('REPARTO') || name.includes('LOGISTICA')) {
       return 'badge-role-driver';
     }
-    if (name.includes('OPERARIO') || name.includes('PRODUCCION')) {
-      return 'badge-role-production';
+    if (
+      name.includes('OPERARIO') ||
+      name.includes('PRODUCCION') ||
+      name.includes('PRODUCCIÓN') ||
+      name.includes('PRODUCTION') ||
+      name.includes('FABRICA') ||
+      name.includes('FÁBRICA') ||
+      name.includes('PLANTA')
+    ) {
+      return 'bg-info-subtle text-info border border-info-subtle';
     }
     return 'badge-role-default';
   }
