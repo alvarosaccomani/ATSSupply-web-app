@@ -71,6 +71,7 @@ export class ProductVariants implements OnInit {
   readonly isLoadingCosting = signal<boolean>(false);
   readonly isCalculatingCosting = signal<boolean>(false);
   readonly showAdvancedCosting = signal<boolean>(false);
+  readonly editingOperationUuid = signal<string | null>(null);
   readonly opFormStep = signal<number>(1);
   readonly opFormName = signal<string>('');
   readonly opFormCategory = signal<ResourceCategory>('MACHINE');
@@ -373,6 +374,23 @@ export class ProductVariants implements OnInit {
     this.opFormFixedCost.set(Number(param.cmpc_value) || 0);
   }
 
+  public editOperation(op: ProductOperationInterface): void {
+    this.editingOperationUuid.set(op.prdo_uuid);
+    this.opFormName.set(op.prdo_name);
+    this.opFormCategory.set(op.prdo_resourcecategory as ResourceCategory);
+    this.opFormDuration.set(Number(op.prdo_durationhours) || 0);
+    this.opFormHourlyCost.set(Number(op.prdo_hourlycost) || 0);
+    this.opFormFixedCost.set(Number(op.prdo_fixedcost) || 0);
+    this.showAdvancedCosting.set(true);
+  }
+
+  public cancelEditOperation(): void {
+    this.editingOperationUuid.set(null);
+    this.opFormName.set('');
+    this.opFormDuration.set(0);
+    this.opFormFixedCost.set(0);
+  }
+
   public addOperation(): void {
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
     const prdUuid = this.prdUuid();
@@ -381,6 +399,30 @@ export class ProductVariants implements OnInit {
 
     if (!this.opFormName().trim()) {
       alert('Ingresá el nombre de la operación.');
+      return;
+    }
+
+    const editingUuid = this.editingOperationUuid();
+    if (editingUuid) {
+      this._productOperationsService
+        .updateOperation(cmpUuid, editingUuid, {
+          prdo_name: this.opFormName().trim(),
+          prdo_resourcecategory: this.opFormCategory(),
+          prdo_durationhours: Number(this.opFormDuration()) || 0,
+          prdo_hourlycost: Number(this.opFormHourlyCost()) || 0,
+          prdo_fixedcost: Number(this.opFormFixedCost()) || 0
+        })
+        .subscribe({
+          next: () => {
+            this.cancelEditOperation();
+            this.loadCostingAndOperations(variant.prdv_uuid);
+            this.recalculateCosting();
+          },
+          error: (err) => {
+            console.error('Error al actualizar paso:', err);
+            alert(err.error?.error || 'No se pudo actualizar la operación.');
+          }
+        });
       return;
     }
 

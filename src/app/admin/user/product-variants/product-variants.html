@@ -392,10 +392,16 @@
               (ngModelChange)="opFormDuration.set($event)"
             />
           </div>
-          <div class="col-12 d-grid">
-            <button type="button" class="btn btn-sm btn-primary fw-semibold" (click)="addOperation()">
-              <i class="bi bi-plus-circle me-1"></i>Agregar Paso
+          <div class="col-12 d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-primary fw-semibold flex-grow-1" (click)="addOperation()">
+              <i class="bi" [ngClass]="editingOperationUuid() ? 'bi-check-lg' : 'bi-plus-circle'"></i>
+              {{ editingOperationUuid() ? 'Guardar Cambios' : 'Agregar Paso' }}
             </button>
+            @if (editingOperationUuid()) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelEditOperation()">
+                Cancelar
+              </button>
+            }
           </div>
         </div>
 
@@ -465,6 +471,14 @@
                 <td class="text-end">{{ op.prdo_durationhours }} hs</td>
                 <td class="text-end fw-bold">{{ (op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost)) | companyCurrency:currencyDecimals():currencyRoundingMode() }}</td>
                 <td class="pe-2 text-end">
+                  <button
+                    type="button"
+                    class="btn btn-sm text-primary p-0 me-2"
+                    title="Editar paso"
+                    (click)="editOperation(op)"
+                  >
+                    <i class="bi bi-pencil"></i>
+                  </button>
                   <button
                     type="button"
                     class="btn btn-sm text-danger p-0"
