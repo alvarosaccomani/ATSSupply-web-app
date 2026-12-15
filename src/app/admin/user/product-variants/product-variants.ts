@@ -1,4 +1,4 @@
-import { Component, OnInit, effect, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -6,9 +6,13 @@ import { CompanyContextService } from '@services/company-context';
 import { ProductService } from '@services/products';
 import { ProductVariantsService } from '@services/product-variants';
 import { PriceTierService } from '@services/price-tiers';
+import { ProductOperationsService } from '@services/product-operations';
+import { ProductCostingService } from '@services/product-costing';
 import { ProductInterface } from '@interfaces/product';
 import { ProductVariantInterface } from '@interfaces/product-variant';
 import { PriceTierInterface } from '@interfaces/price-tier';
+import { ProductOperationInterface, ResourceCategory, RoutingStepInput } from '@interfaces/product-operation';
+import { ProductCostingInterface } from '@interfaces/product-costing';
 
 @Component({
   selector: 'app-product-variants',
@@ -23,6 +27,8 @@ export class ProductVariants implements OnInit {
   private readonly _productService = inject(ProductService);
   private readonly _productVariantsService = inject(ProductVariantsService);
   private readonly _priceTierService = inject(PriceTierService);
+  private readonly _productOperationsService = inject(ProductOperationsService);
+  private readonly _productCostingService = inject(ProductCostingService);
 
   readonly prdUuid = signal<string>('');
   readonly product = signal<ProductInterface | null>(null);
@@ -45,6 +51,28 @@ export class ProductVariants implements OnInit {
   readonly editingVariantForPrices = signal<ProductVariantInterface | null>(null);
   readonly variantTierPrices = signal<{ prct_uuid: string; tierName: string; price: number }[]>([]);
   readonly isSavingPrices = signal<boolean>(false);
+
+  // Drawer lateral de Escandallo
+  readonly isCostingDrawerOpen = signal<boolean>(false);
+  readonly selectedVariantForCosting = signal<ProductVariantInterface | null>(null);
+  readonly productOperations = signal<ProductOperationInterface[]>([]);
+  readonly costingData = signal<ProductCostingInterface | null>(null);
+  readonly isLoadingCosting = signal<boolean>(false);
+  readonly isCalculatingCosting = signal<boolean>(false);
+  readonly showAdvancedCosting = signal<boolean>(false);
+  readonly opFormStep = signal<number>(1);
+  readonly opFormName = signal<string>('');
+  readonly opFormCategory = signal<ResourceCategory>('MACHINE');
+  readonly opFormDuration = signal<number>(1);
+  readonly opFormHourlyCost = signal<number>(330);
+  readonly opFormFixedCost = signal<number>(0);
+  readonly marginPercent = signal<number>(50);
+
+  readonly suggestedSalePrice = computed<number>(() => {
+    const cost = this.costingData()?.prdc_totalcost || 0;
+    const margin = Number(this.marginPercent()) || 0;
+    return cost * (1 + margin / 100);
+  });
 
   constructor() {
     effect(() => {
@@ -219,5 +247,148 @@ export class ProductVariants implements OnInit {
           this.isSavingPrices.set(false);
         }
       });
+  }
+
+  // ==========================================
+  // DRAWER LATERAL DE ESCANDALLO Y OPERACIONES
+  // ==========================================
+
+  public openCostingDrawer(variant: ProductVariantInterface): void {
+    this.selectedVariantForCosting.set(variant);
+    this.showAdvancedCosting.set(false);
+    this.isCostingDrawerOpen.set(true);
+    this.loadCostingAndOperations(variant.prdv_uuid);
+  }
+
+  public closeCostingDrawer(): void {
+    this.isCostingDrawerOpen.set(false);
+    this.selectedVariantForCosting.set(null);
+    this.costingData.set(null);
+    this.productOperations.set([]);
+  }
+
+  public loadCostingAndOperations(prdvUuid: string): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prdUuid = this.prdUuid();
+    if (!cmpUuid || !prdUuid) return;
+
+    this.isLoadingCosting.set(true);
+
+    this._productOperationsService.getOperationsByVariant(cmpUuid, prdvUuid).subscribe({
+      next: (res) => {
+        const ops = res?.data || [];
+        this.productOperations.set(ops);
+        this.opFormStep.set(ops.length + 1);
+      }
+    });
+
+    this._productCostingService.getCostingByProduct(cmpUuid, prdUuid, prdvUuid).subscribe({
+      next: (res) => {
+        this.costingData.set(res?.data || null);
+        this.isLoadingCosting.set(false);
+      },
+      error: () => {
+        this.costingData.set(null);
+        this.isLoadingCosting.set(false);
+      }
+    });
+  }
+
+  public applyOperationPreset(
+    name: string,
+    category: ResourceCategory,
+    duration: number,
+    hourlyCost: number,
+    fixedCost: number
+  ): void {
+    this.opFormName.set(name);
+    this.opFormCategory.set(category);
+    this.opFormDuration.set(duration);
+    this.opFormHourlyCost.set(hourlyCost);
+    this.opFormFixedCost.set(fixedCost);
+  }
+
+  public addOperation(): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prdUuid = this.prdUuid();
+    const variant = this.selectedVariantForCosting();
+    if (!cmpUuid || !prdUuid || !variant) return;
+
+    if (!this.opFormName().trim()) {
+      alert('Ingresá el nombre de la operación.');
+      return;
+    }
+
+    const newOp: RoutingStepInput = {
+      prdo_stepnumber: this.opFormStep(),
+      prdo_name: this.opFormName().trim(),
+      prdo_resourcecategory: this.opFormCategory(),
+      mch_uuid: null,
+      prdv_uuid: variant.prdv_uuid,
+      prdo_durationhours: Number(this.opFormDuration()) || 0,
+      prdo_hourlycost: Number(this.opFormHourlyCost()) || 0,
+      prdo_fixedcost: Number(this.opFormFixedCost()) || 0
+    };
+
+    const currentSteps: RoutingStepInput[] = this.productOperations().map((op) => ({
+      prdo_stepnumber: op.prdo_stepnumber,
+      prdo_name: op.prdo_name,
+      prdo_resourcecategory: op.prdo_resourcecategory,
+      mch_uuid: op.mch_uuid,
+      prdv_uuid: op.prdv_uuid,
+      prdo_durationhours: op.prdo_durationhours,
+      prdo_hourlycost: op.prdo_hourlycost,
+      prdo_fixedcost: op.prdo_fixedcost
+    }));
+
+    currentSteps.push(newOp);
+
+    this._productOperationsService.setRoutingSteps(cmpUuid, prdUuid, currentSteps).subscribe({
+      next: (res) => {
+        this.productOperations.set(res?.data || []);
+        this.opFormName.set('');
+        this.opFormDuration.set(0);
+        this.opFormFixedCost.set(0);
+        this.opFormStep.set((res?.data?.length || 0) + 1);
+        this.recalculateCosting();
+      },
+      error: (err) => {
+        console.error('Error al guardar paso de operación:', err);
+        alert(err.error?.error || 'No se pudo guardar la operación.');
+      }
+    });
+  }
+
+  public deleteOperation(prdoUuid: string): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const variant = this.selectedVariantForCosting();
+    if (!cmpUuid || !variant) return;
+
+    this._productOperationsService.deleteOperation(cmpUuid, prdoUuid).subscribe({
+      next: () => {
+        this.loadCostingAndOperations(variant.prdv_uuid);
+        this.recalculateCosting();
+      },
+      error: (err) => console.error('Error al eliminar operación:', err)
+    });
+  }
+
+  public recalculateCosting(): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prdUuid = this.prdUuid();
+    const variant = this.selectedVariantForCosting();
+    if (!cmpUuid || !prdUuid || !variant) return;
+
+    this.isCalculatingCosting.set(true);
+    this._productCostingService.calculateCosting(cmpUuid, prdUuid, variant.prdv_uuid).subscribe({
+      next: (res) => {
+        this.isCalculatingCosting.set(false);
+        this.costingData.set(res?.data?.costing || null);
+      },
+      error: (err) => {
+        console.error('Error al calcular escandallo:', err);
+        this.isCalculatingCosting.set(false);
+      }
+    });
   }
 }

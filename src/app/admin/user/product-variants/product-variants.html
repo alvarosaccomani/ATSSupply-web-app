@@ -138,6 +138,14 @@
                   <div class="btn-group btn-group-sm">
                     <button
                       type="button"
+                      class="btn btn-outline-info"
+                      title="Escandallo y Costo Industrial"
+                      (click)="openCostingDrawer(variant)"
+                    >
+                      <i class="bi bi-calculator"></i>
+                    </button>
+                    <button
+                      type="button"
                       class="btn btn-outline-primary"
                       title="Editar precios de esta presentación"
                       (click)="openPricesModal(variant)"
@@ -223,4 +231,234 @@
       </div>
     </div>
   </div>
+}
+
+<!-- Drawer Lateral Derecho: Escandallo y Costos -->
+@if (isCostingDrawerOpen()) {
+  <div class="costing-drawer-backdrop" (click)="closeCostingDrawer()"></div>
+  <aside class="costing-drawer shadow-lg bg-white d-flex flex-column">
+    <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">
+      <div>
+        <h5 class="fw-bold text-dark mb-0">
+          <i class="bi bi-calculator-fill text-info me-2"></i>Escandallo
+        </h5>
+        <small class="text-muted">
+          {{ product()?.prd_name }} · {{ selectedVariantForCosting()?.prdv_size || 'Estándar' }}
+          {{ selectedVariantForCosting()?.prdv_color ? ' · ' + selectedVariantForCosting()?.prdv_color : '' }}
+        </small>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeCostingDrawer()"></button>
+    </div>
+
+    <div class="p-3 overflow-auto flex-grow-1">
+      <!-- Resumen de Costos arriba -->
+      <div class="bg-light border rounded-3 p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-bold text-dark small text-uppercase">
+            <i class="bi bi-pie-chart-fill text-success me-1"></i>Costo Industrial Unitario
+          </span>
+          @if (isCalculatingCosting()) {
+            <span class="spinner-border spinner-border-sm text-success"></span>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-sm btn-link text-secondary p-0 text-decoration-none"
+              (click)="recalculateCosting()"
+            >
+              <i class="bi bi-arrow-repeat"></i> Actualizar
+            </button>
+          }
+        </div>
+
+        @if (costingData()) {
+          <div class="row g-2 text-center mb-2">
+            <div class="col-4">
+              <div class="bg-white rounded-2 p-2 border">
+                <small class="text-muted d-block" style="font-size: 0.7rem;">Materiales</small>
+                <strong class="text-dark">${{ costingData()?.prdc_materialscost?.toFixed(2) }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-white rounded-2 p-2 border">
+                <small class="text-muted d-block" style="font-size: 0.7rem;">Operaciones</small>
+                <strong class="text-dark">${{ costingData()?.prdc_operationscost?.toFixed(2) }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-primary-subtle rounded-2 p-2 border border-primary-subtle">
+                <small class="text-primary d-block fw-semibold" style="font-size: 0.7rem;">TOTAL</small>
+                <strong class="text-primary">${{ costingData()?.prdc_totalcost?.toFixed(2) }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Simulador rápido de % ganancia -->
+          <div class="bg-white rounded-2 p-2 border d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+              <small class="text-muted fw-semibold">Simular margen (%):</small>
+              <input
+                type="number"
+                class="form-control form-control-sm text-center"
+                style="width: 70px;"
+                [ngModel]="marginPercent()"
+                (ngModelChange)="marginPercent.set($event)"
+              />
+            </div>
+            <div class="text-end">
+              <small class="text-muted d-block" style="font-size: 0.7rem;">Precio sugerido</small>
+              <strong class="text-success">${{ suggestedSalePrice().toFixed(2) }}</strong>
+            </div>
+          </div>
+        } @else {
+          <div class="text-center py-2 text-muted small">
+            Agregá un paso abajo para calcular automáticamente el costo.
+          </div>
+        }
+      </div>
+
+      <!-- Carga rápida de operación -->
+      <div class="bg-light p-3 rounded-3 border mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+          <small class="text-muted fw-semibold me-1">Plantillas:</small>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Impresión 3D FDM', 'MACHINE', 1, 330, 0)"
+          >
+            + Impresión 3D
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Desanclaje y limpieza', 'MANUAL_LABOR', 0, 0, 0)"
+          >
+            + Desanclaje
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Pegado y ensamble', 'MANUAL_LABOR', 0, 0, 0)"
+          >
+            + Pegado
+          </button>
+        </div>
+
+        <div class="row g-2 align-items-end">
+          <div class="col-7">
+            <label class="form-label small fw-semibold mb-1">Operación</label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="Ej: Impresión 3D"
+              [ngModel]="opFormName()"
+              (ngModelChange)="opFormName.set($event)"
+            />
+          </div>
+          <div class="col-5">
+            <label class="form-label small fw-semibold mb-1">Duración (hs)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              class="form-control form-control-sm"
+              [ngModel]="opFormDuration()"
+              (ngModelChange)="opFormDuration.set($event)"
+            />
+          </div>
+          <div class="col-12 d-grid">
+            <button type="button" class="btn btn-sm btn-primary fw-semibold" (click)="addOperation()">
+              <i class="bi bi-plus-circle me-1"></i>Agregar Paso
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-2">
+          <button
+            type="button"
+            class="btn btn-link btn-sm p-0 text-decoration-none text-secondary"
+            (click)="showAdvancedCosting.set(!showAdvancedCosting())"
+          >
+            <i class="bi" [ngClass]="showAdvancedCosting() ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+            Opciones avanzadas
+          </button>
+          @if (showAdvancedCosting()) {
+            <div class="row g-2 mt-1 pt-2 border-top">
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">Recurso</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="opFormCategory()"
+                  (ngModelChange)="opFormCategory.set($event)"
+                >
+                  <option value="MACHINE">Máquina</option>
+                  <option value="MANUAL_LABOR">Mano de Obra</option>
+                  <option value="EXTERNAL_SERVICE">Tercerizado</option>
+                </select>
+              </div>
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">$/h</label>
+                <input
+                  type="number"
+                  class="form-control form-control-sm"
+                  [ngModel]="opFormHourlyCost()"
+                  (ngModelChange)="opFormHourlyCost.set($event)"
+                />
+              </div>
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">Fijo ($)</label>
+                <input
+                  type="number"
+                  class="form-control form-control-sm"
+                  [ngModel]="opFormFixedCost()"
+                  (ngModelChange)="opFormFixedCost.set($event)"
+                />
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Tabla de pasos -->
+      <div class="table-responsive border rounded-3 bg-white">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-2">#</th>
+              <th>Operación</th>
+              <th class="text-end">Tiempo</th>
+              <th class="text-end">Subtotal</th>
+              <th class="pe-2 text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (op of productOperations(); track op.prdo_uuid) {
+              <tr>
+                <td class="ps-2 fw-bold text-muted">{{ op.prdo_stepnumber }}</td>
+                <td class="fw-semibold">{{ op.prdo_name }}</td>
+                <td class="text-end">{{ op.prdo_durationhours }} hs</td>
+                <td class="text-end fw-bold">${{ op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost) }}</td>
+                <td class="pe-2 text-end">
+                  <button
+                    type="button"
+                    class="btn btn-sm text-danger p-0"
+                    title="Eliminar paso"
+                    (click)="deleteOperation(op.prdo_uuid)"
+                  >
+                    <i class="bi bi-x-circle"></i>
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="text-center py-3 text-muted small">Sin operaciones cargadas.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </aside>
 }
