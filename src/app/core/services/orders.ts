@@ -89,12 +89,15 @@ export function computeOrdersStockDeficit(
   return result;
 }
 
+export type OrderPeriod = 'day' | 'week' | 'month' | 'year';
+
 export interface OrderFilters {
   status?: string;
   paymentMethod?: PaymentMethod | '';
   cus_uuid?: string;
   usr_uuid_seller?: string;
   usr_uuid_driver?: string;
+  period?: OrderPeriod;
   startDate?: string;
   endDate?: string;
   dateField?: 'order' | 'scheduled';
@@ -191,6 +194,7 @@ export class OrderService {
       if (filters.cus_uuid) params = params.set('cus_uuid', filters.cus_uuid);
       if (filters.usr_uuid_seller) params = params.set('usr_uuid_seller', filters.usr_uuid_seller);
       if (filters.usr_uuid_driver) params = params.set('usr_uuid_driver', filters.usr_uuid_driver);
+      if (filters.period) params = params.set('period', filters.period);
       if (filters.startDate) params = params.set('startDate', filters.startDate);
       if (filters.endDate) params = params.set('endDate', filters.endDate);
       if (filters.dateField) params = params.set('dateField', filters.dateField);
