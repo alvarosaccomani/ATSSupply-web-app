@@ -318,6 +318,65 @@
         ></textarea>
       </div>
 
+      <!-- Modalidad de Entrega (si la empresa tiene más de 1 habilitada) -->
+      @if (enabledDeliveryModes().length > 1) {
+        <div class="mb-3">
+          <label for="deliveryModeSelect" class="fw-semibold small mb-1">Modalidad de Entrega</label>
+          <select
+            id="deliveryModeSelect"
+            class="form-select"
+            [ngModel]="selectedDeliveryMode()"
+            (ngModelChange)="selectedDeliveryMode.set($event)"
+          >
+            @for (mode of enabledDeliveryModes(); track mode) {
+              <option [value]="mode">
+                {{ mode === 'REPARTO_PROPIO' ? 'Reparto Propio' : mode === 'CORREO' ? 'Envío por Correo' : 'Retiro en Local' }}
+              </option>
+            }
+          </select>
+        </div>
+      }
+
+      @if (selectedDeliveryMode() === 'CORREO') {
+        <div class="p-3 bg-light border rounded-3 mb-3">
+          <div class="fw-semibold small text-primary mb-2">
+            <i class="bi bi-truck me-1"></i>Datos de Envío por Correo
+          </div>
+          <div class="row g-2">
+            <div class="col-12 col-sm-6">
+              <label class="form-label small mb-1">Empresa de Correo</label>
+              <input
+                type="text"
+                class="form-control form-control-sm"
+                placeholder="Ej: Correo Argentino, Andreani"
+                [ngModel]="shippingCarrier()"
+                (ngModelChange)="shippingCarrier.set($event)"
+              />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1">Costo Envío ($)</label>
+              <input
+                type="number"
+                min="0"
+                class="form-control form-control-sm"
+                [ngModel]="shippingCost()"
+                (ngModelChange)="shippingCost.set($event)"
+              />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1">Tracking</label>
+              <input
+                type="text"
+                class="form-control form-control-sm"
+                placeholder="Opcional"
+                [ngModel]="trackingCode()"
+                (ngModelChange)="trackingCode.set($event)"
+              />
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- Detalle del Carrito -->
       @if (cartItems().length > 0) {
         <div class="mb-3">

@@ -108,6 +108,11 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   readonly orderStatus = signal<string>('PENDIENTE DE ENTREGA');
   readonly orderNotes = signal<string>('');
+  readonly enabledDeliveryModes = signal<string[]>(['REPARTO_PROPIO']);
+  readonly selectedDeliveryMode = signal<string>('REPARTO_PROPIO');
+  readonly shippingCarrier = signal<string>('');
+  readonly trackingCode = signal<string>('');
+  readonly shippingCost = signal<number>(0);
 
   // Modal Alta Rápida de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -170,9 +175,11 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this.cartItems().reduce((acc, item) => acc + item.quantity, 0)
   );
 
-  readonly totalAmount = computed<number>(() =>
-    this.cartItems().reduce((acc, item) => acc + item.subtotal, 0)
-  );
+  readonly totalAmount = computed<number>(() => {
+    const itemsTotal = this.cartItems().reduce((acc, item) => acc + item.subtotal, 0);
+    const shipping = this.selectedDeliveryMode() === 'CORREO' ? (Number(this.shippingCost()) || 0) : 0;
+    return itemsTotal + shipping;
+  });
 
   readonly isStockExceeded = computed<boolean>(() => {
     const quantities = this.draftQuantities();
@@ -281,6 +288,18 @@ export class NewOrderComponent implements OnInit, OnDestroy {
             this._loadVariants(cmp_uuid);
           } else {
             this.salesMode.set('PRODUCT');
+          }
+
+          const deliverySetting = res.data.find((s) => s.cmps_key === 'ENABLED_DELIVERY_MODES');
+          if (deliverySetting?.cmps_value) {
+            const modes = String(deliverySetting.cmps_value)
+              .split(',')
+              .map((m: string) => m.trim().toUpperCase())
+              .filter(Boolean);
+            if (modes.length > 0) {
+              this.enabledDeliveryModes.set(modes);
+              this.selectedDeliveryMode.set(modes[0]);
+            }
           }
         }
       },
@@ -458,6 +477,9 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     }
     this.draftQuantities.set(initialDraft);
     this.orderNotes.set('');
+    this.shippingCarrier.set('');
+    this.trackingCode.set('');
+    this.shippingCost.set(0);
     this.orderStatus.set('PENDIENTE DE ENTREGA');
   }
 
@@ -628,6 +650,10 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       cus_uuid,
       usr_uuid_seller: seller_uuid,
       ord_notes: this.orderNotes().trim() || null,
+      ord_deliverymode: this.selectedDeliveryMode(),
+      ord_shippingcarrier: this.selectedDeliveryMode() === 'CORREO' ? (this.shippingCarrier().trim() || null) : null,
+      ord_trackingcode: this.selectedDeliveryMode() === 'CORREO' ? (this.trackingCode().trim() || null) : null,
+      ord_shippingcost: this.selectedDeliveryMode() === 'CORREO' ? (Number(this.shippingCost()) || 0) : 0,
       ord_status: backendStatus,
       details: this.cartItems().map((item) => ({
         prd_uuid: item.productId,
