@@ -1,4 +1,4 @@
-export type CostParameterCategory = 'ENERGY' | 'RAW_MATERIAL' | 'LABOR' | 'PACKAGING' | 'OVERHEAD';
+export type CostParameterCategory = 'ENERGY' | 'RAW_MATERIAL' | 'LABOR' | 'PACKAGING' | 'SHIPPING' | 'OVERHEAD';
 
 export interface CostParameterInterface {
   cmp_uuid: string;
