@@ -35,6 +35,10 @@ export const APPLICATION_ROUTES: Routes = [
         loadComponent: () => import('./resource-modules/resource-modules').then((m) => m.ResourceModules)
       },
       {
+        path: 'shipping-carriers',
+        loadComponent: () => import('./shipping-carriers/shipping-carriers').then((m) => m.ShippingCarriers)
+      },
+      {
         path: '',
         redirectTo: 'companies',
         pathMatch: 'full'
