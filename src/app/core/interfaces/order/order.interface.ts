@@ -8,6 +8,8 @@ export type OrderStatus =
   | 'CUENTA_CORRIENTE'
   | 'CANCELADO';
 
+export type DeliveryMode = 'REPARTO_PROPIO' | 'CORREO' | 'RETIRO_LOCAL';
+
 export interface OrderInterface {
   cmp_uuid: string;
   ord_uuid: string;
@@ -20,6 +22,10 @@ export interface OrderInterface {
   ord_totalamount: number;
   ord_paidamount?: number;
   ord_notes?: string | null;
+  ord_deliverymode?: DeliveryMode | string;
+  ord_shippingcarrier?: string | null;
+  ord_trackingcode?: string | null;
+  ord_shippingcost?: number;
   ord_createdat?: Date | string;
   ord_updatedat?: Date | string;
   customer?: CustomerInterface;
@@ -36,6 +42,10 @@ export interface OrderCreateInput {
   ord_deliverydate?: Date | string | null;
   ord_status?: OrderStatus | string;
   ord_notes?: string | null;
+  ord_deliverymode?: DeliveryMode | string;
+  ord_shippingcarrier?: string | null;
+  ord_trackingcode?: string | null;
+  ord_shippingcost?: number;
   details: {
     prd_uuid: string;
     prdv_uuid?: string | null;
