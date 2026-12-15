@@ -1,1 +1,102 @@
-<p>current-accounts works!</p>
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h4 class="fw-bold mb-1">
+        <i class="bi bi-journal-text me-2 text-primary"></i>Cuentas Corrientes
+      </h4>
+      <p class="text-muted small mb-0">Clientes con saldo adeudado mayor a $0 y detalle de movimientos</p>
+    </div>
+
+    <div class="ats-card px-4 py-2 text-end" style="background: #fee2e2;">
+      <small class="text-danger d-block fw-semibold">Total Adeudado</small>
+      <span class="fw-bold fs-4 text-danger">{{ formatMoney(totalGlobalDebt()) }}</span>
+    </div>
+  </div>
+
+  <div class="mb-3">
+    <input
+      type="text"
+      class="form-control"
+      placeholder="Buscar cliente por nombre o teléfono..."
+      [value]="searchTerm()"
+      (input)="onSearchChange($any($event.target).value)"
+    />
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert alert-warning py-2 small">
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ errorMessage() }}
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5 text-muted">
+      <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
+      <div class="small">Cargando cuentas corrientes...</div>
+    </div>
+  } @else {
+    <div class="d-flex flex-column gap-2">
+      @for (acc of filteredAccounts(); track acc.cus_uuid) {
+        <div class="ats-card p-3">
+          <div
+            class="d-flex flex-wrap justify-content-between align-items-center gap-2"
+            style="cursor: pointer;"
+            (click)="toggleCustomer(acc.cus_uuid)"
+          >
+            <div>
+              <div class="fw-bold text-dark">{{ acc.customerName }}</div>
+              <small class="text-muted">
+                @if (acc.customerPhone) {
+                  <span>{{ acc.customerPhone }} • </span>
+                }
+                <span>{{ acc.movements.length }} {{ acc.movements.length === 1 ? 'movimiento' : 'movimientos' }}</span>
+              </small>
+            </div>
+
+            <div class="d-flex align-items-center gap-3">
+              <span class="fw-bold fs-5 text-danger">{{ formatMoney(acc.totalDebt) }}</span>
+              <i
+                class="bi"
+                [class.bi-chevron-down]="expandedCustomerId() !== acc.cus_uuid"
+                [class.bi-chevron-up]="expandedCustomerId() === acc.cus_uuid"
+              ></i>
+            </div>
+          </div>
+
+          @if (expandedCustomerId() === acc.cus_uuid) {
+            <div class="table-responsive mt-3 pt-3 border-top">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Pedido</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                    <th>Detalle</th>
+                    <th class="text-end">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (mov of acc.movements; track mov.ord_uuid) {
+                    <tr>
+                      <td class="fw-semibold">{{ mov.orderNumber }}</td>
+                      <td>{{ mov.dateDisplay }}</td>
+                      <td>
+                        <span class="badge bg-warning text-dark">{{ mov.status }}</span>
+                      </td>
+                      <td class="small text-muted">{{ mov.itemsSummary }}</td>
+                      <td class="text-end fw-semibold text-danger">{{ formatMoney(mov.total) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      } @empty {
+        <div class="ats-card p-4 text-center text-muted small">
+          No hay clientes con deuda en cuenta corriente.
+        </div>
+      }
+    </div>
+  }
+</div>
