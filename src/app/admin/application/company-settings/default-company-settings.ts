@@ -132,5 +132,15 @@ export const DEFAULT_COMPANY_SETTINGS: DefaultCompanySettingTemplate[] = [
     dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
     cmps_options: 'HALF_UP,CEIL,FLOOR,TRUNC',
     cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'ENABLED_DELIVERY_MODES',
+    cmps_parameter: 'Modalidades de Entrega Habilitadas',
+    cmps_description: 'Modalidades disponibles separadas por coma: REPARTO_PROPIO, CORREO, RETIRO_LOCAL.',
+    cmps_value: 'REPARTO_PROPIO',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: '',
+    cmps_group: 'VENTAS'
   }
 ];
