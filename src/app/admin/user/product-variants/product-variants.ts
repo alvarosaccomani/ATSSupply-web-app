@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
+import { CompanySettingsService } from '@services/company-settings';
 import { ProductService } from '@services/products';
 import { ProductVariantsService } from '@services/product-variants';
 import { PriceTierService } from '@services/price-tiers';
@@ -13,22 +14,27 @@ import { ProductVariantInterface } from '@interfaces/product-variant';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { ProductOperationInterface, ResourceCategory, RoutingStepInput } from '@interfaces/product-operation';
 import { ProductCostingInterface } from '@interfaces/product-costing';
+import { CompanyCurrencyPipe, RoundingMode } from '@pipes/company-currency-pipe';
 
 @Component({
   selector: 'app-product-variants',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, CompanyCurrencyPipe],
   templateUrl: './product-variants.html',
   styleUrl: './product-variants.scss'
 })
 export class ProductVariants implements OnInit {
   private readonly _route = inject(ActivatedRoute);
   private readonly _companyContext = inject(CompanyContextService);
+  private readonly _companySettingsService = inject(CompanySettingsService);
   private readonly _productService = inject(ProductService);
   private readonly _productVariantsService = inject(ProductVariantsService);
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _productOperationsService = inject(ProductOperationsService);
   private readonly _productCostingService = inject(ProductCostingService);
+
+  readonly currencyDecimals = signal<number>(2);
+  readonly currencyRoundingMode = signal<RoundingMode>('HALF_UP');
 
   readonly prdUuid = signal<string>('');
   readonly product = signal<ProductInterface | null>(null);
@@ -98,6 +104,20 @@ export class ProductVariants implements OnInit {
 
     this.isLoading.set(true);
     this.errorMessage.set(null);
+
+    this._companySettingsService.getCompanySettings(cmpUuid).subscribe({
+      next: (res) => {
+        const settings = Array.isArray(res) ? res : res?.data || [];
+        const dec = settings.find((s: any) => s.cmps_key === 'CURRENCY_DECIMALS');
+        const round = settings.find((s: any) => s.cmps_key === 'CURRENCY_ROUNDING_MODE');
+        if (dec?.cmps_value !== undefined) {
+          this.currencyDecimals.set(Number(dec.cmps_value) || 0);
+        }
+        if (round?.cmps_value) {
+          this.currencyRoundingMode.set(round.cmps_value as RoundingMode);
+        }
+      }
+    });
 
     this._productService.getProductById(cmpUuid, prdUuid).subscribe({
       next: (res) => this.product.set(res?.data || null),

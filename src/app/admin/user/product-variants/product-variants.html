@@ -128,7 +128,7 @@
                 @for (tier of priceTiers(); track tier.prct_uuid) {
                   <td class="text-end fw-semibold">
                     @if (getVariantPrice(variant.prdv_uuid, tier.prct_uuid); as price) {
-                      ${{ price }}
+                      {{ price | companyCurrency:currencyDecimals():currencyRoundingMode() }}
                     } @else {
                       <span class="text-muted small">-</span>
                     }
@@ -275,19 +275,19 @@
             <div class="col-4">
               <div class="bg-white rounded-2 p-2 border">
                 <small class="text-muted d-block" style="font-size: 0.7rem;">Materiales</small>
-                <strong class="text-dark">${{ costingData()?.prdc_materialscost?.toFixed(2) }}</strong>
+                <strong class="text-dark">{{ costingData()?.prdc_materialscost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
               </div>
             </div>
             <div class="col-4">
               <div class="bg-white rounded-2 p-2 border">
                 <small class="text-muted d-block" style="font-size: 0.7rem;">Operaciones</small>
-                <strong class="text-dark">${{ costingData()?.prdc_operationscost?.toFixed(2) }}</strong>
+                <strong class="text-dark">{{ costingData()?.prdc_operationscost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
               </div>
             </div>
             <div class="col-4">
               <div class="bg-primary-subtle rounded-2 p-2 border border-primary-subtle">
                 <small class="text-primary d-block fw-semibold" style="font-size: 0.7rem;">TOTAL</small>
-                <strong class="text-primary">${{ costingData()?.prdc_totalcost?.toFixed(2) }}</strong>
+                <strong class="text-primary">{{ costingData()?.prdc_totalcost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
               </div>
             </div>
           </div>
@@ -306,7 +306,7 @@
             </div>
             <div class="text-end">
               <small class="text-muted d-block" style="font-size: 0.7rem;">Precio sugerido</small>
-              <strong class="text-success">${{ suggestedSalePrice().toFixed(2) }}</strong>
+              <strong class="text-success">{{ suggestedSalePrice() | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
             </div>
           </div>
         } @else {
@@ -439,7 +439,7 @@
                 <td class="ps-2 fw-bold text-muted">{{ op.prdo_stepnumber }}</td>
                 <td class="fw-semibold">{{ op.prdo_name }}</td>
                 <td class="text-end">{{ op.prdo_durationhours }} hs</td>
-                <td class="text-end fw-bold">${{ op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost) }}</td>
+                <td class="text-end fw-bold">{{ (op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost)) | companyCurrency:currencyDecimals():currencyRoundingMode() }}</td>
                 <td class="pe-2 text-end">
                   <button
                     type="button"
