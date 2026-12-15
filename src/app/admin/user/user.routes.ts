@@ -35,6 +35,10 @@ export const USER_ROUTES: Routes = [
         loadComponent: () => import('./products/products').then((m) => m.Products)
       },
       {
+        path: 'products/:prdUuid/variants',
+        loadComponent: () => import('./product-variants/product-variants').then((m) => m.ProductVariants)
+      },
+      {
         path: 'price-tiers',
         loadComponent: () => import('./price-tiers/price-tiers').then((m) => m.PriceTiers)
       },
