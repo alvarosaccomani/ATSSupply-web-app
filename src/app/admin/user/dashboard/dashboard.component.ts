@@ -8,6 +8,7 @@ import { AuthService } from '@services/auth';
 import { ProductService } from '@services/products';
 import {
   OrderFilters,
+  OrderPeriod,
   OrderService,
   OrderStockDeficitInfo,
   computeOrdersStockDeficit,
@@ -143,6 +144,11 @@ export class DashboardComponent {
 
   // Pedidos del Día
   readonly orders = signal<DashboardOrderItem[]>([]);
+
+  // Filtro de período para órdenes y KPIs
+  readonly selectedPeriod = signal<OrderPeriod | 'range'>('day');
+  readonly customStartDate = signal<string>(getLocalDateYmd());
+  readonly customEndDate = signal<string>(getLocalDateYmd());
 
   // Déficit FIFO por pedido pendiente
   readonly orderDeficitMap = computed<Record<string, OrderStockDeficitInfo>>(() =>
@@ -526,13 +532,19 @@ export class DashboardComponent {
       error: (err) => console.warn('Error al cargar stock para dashboard:', err)
     });
 
-    // Cargar Pedidos del Día (filtrados por vendedor si el rol activo es SELLER)
+    // Cargar Pedidos (filtrados por período/fechas y por vendedor si el rol activo es SELLER)
     const isSellerRole = this.isSeller();
     const currentUserUuid = this._authService.currentUser()?.usr_uuid;
-    const orderFilters: OrderFilters | undefined =
-      isSellerRole && currentUserUuid
-        ? { usr_uuid_seller: currentUserUuid }
-        : undefined;
+    const period = this.selectedPeriod();
+    const orderFilters: OrderFilters = {
+      ...(period === 'range'
+        ? {
+            startDate: this.customStartDate() || undefined,
+            endDate: this.customEndDate() || undefined
+          }
+        : { period }),
+      ...(isSellerRole && currentUserUuid ? { usr_uuid_seller: currentUserUuid } : {})
+    };
 
     if (isSellerRole && !currentUserUuid) {
       this.orders.set([]);
@@ -666,6 +678,31 @@ export class DashboardComponent {
       'CANCELADO': 'bg-danger-subtle text-danger border border-danger-subtle'
     };
     return badgeMap[status] ?? 'badge-pendiente';
+  }
+
+  public onPeriodChange(period: OrderPeriod | 'range'): void {
+    this.selectedPeriod.set(period);
+    if (period !== 'range') {
+      this._reloadDashboardOrders();
+    }
+  }
+
+  public onCustomStartDateChange(value: string): void {
+    this.customStartDate.set(value);
+  }
+
+  public onCustomEndDateChange(value: string): void {
+    this.customEndDate.set(value);
+  }
+
+  public applyCustomDateRange(): void {
+    if (this.selectedPeriod() === 'range') {
+      this._reloadDashboardOrders();
+    }
+  }
+
+  private _reloadDashboardOrders(): void {
+    this.loadDashboardData();
   }
 
   public formatMoney(amount: number): string {

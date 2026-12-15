@@ -96,11 +96,83 @@
 <!-- KPIs de Caja y Cierre Diario (Solo visible si el módulo de ventas está activo y no es Producción) -->
 @if (showSales() && !isProduction()) {
   <div class="ats-card p-3 p-lg-4 mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <span class="fw-bold">
         <i class="bi bi-cash-coin me-2 text-success"></i>{{ isSeller() ? 'Mi Resumen Financiero y Cierre Diario' : 'Resumen Financiero y Cierre Diario' }}
       </span>
-      <span class="badge bg-light text-secondary border">{{ isSeller() ? 'Mis Ventas' : 'Jornada Actual' }}</span>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Filtro de período">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="selectedPeriod() === 'day'"
+            [class.btn-outline-secondary]="selectedPeriod() !== 'day'"
+            (click)="onPeriodChange('day')"
+          >
+            Día
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="selectedPeriod() === 'week'"
+            [class.btn-outline-secondary]="selectedPeriod() !== 'week'"
+            (click)="onPeriodChange('week')"
+          >
+            Semana
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="selectedPeriod() === 'month'"
+            [class.btn-outline-secondary]="selectedPeriod() !== 'month'"
+            (click)="onPeriodChange('month')"
+          >
+            Mes
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="selectedPeriod() === 'year'"
+            [class.btn-outline-secondary]="selectedPeriod() !== 'year'"
+            (click)="onPeriodChange('year')"
+          >
+            Año
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="selectedPeriod() === 'range'"
+            [class.btn-outline-secondary]="selectedPeriod() !== 'range'"
+            (click)="onPeriodChange('range')"
+          >
+            Entre fechas
+          </button>
+        </div>
+        @if (selectedPeriod() === 'range') {
+          <div class="d-flex align-items-center gap-1">
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [value]="customStartDate()"
+              (change)="onCustomStartDateChange($any($event.target).value)"
+            />
+            <span class="text-muted small">-</span>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [value]="customEndDate()"
+              (change)="onCustomEndDateChange($any($event.target).value)"
+            />
+            <button
+              type="button"
+              class="btn btn-sm btn-success"
+              (click)="applyCustomDateRange()"
+            >
+              Aplicar
+            </button>
+          </div>
+        }
+      </div>
     </div>
     <div class="row g-3 text-center">
       <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
