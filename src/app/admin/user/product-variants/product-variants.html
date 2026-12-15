@@ -354,6 +354,22 @@
           </button>
         </div>
 
+        @if (filteredCostParameters().length > 0) {
+          <div class="mb-2">
+            <select
+              class="form-select form-select-sm"
+              (change)="applyCostParameter($any($event.target).value)"
+            >
+              <option value="">-- Cargar desde Parámetros de Costo (Complejidad / Otros) --</option>
+              @for (param of filteredCostParameters(); track param.cmpc_uuid) {
+                <option [value]="param.cmpc_uuid">
+                  [{{ param.cmpc_category }}] {{ param.cmpc_label }} (${{ param.cmpc_value }})
+                </option>
+              }
+            </select>
+          </div>
+        }
+
         <div class="row g-2 align-items-end">
           <div class="col-7">
             <label class="form-label small fw-semibold mb-1">Operación</label>

@@ -10,11 +10,13 @@ import { PriceTierService } from '@services/price-tiers';
 import { ProductOperationsService } from '@services/product-operations';
 import { ProductCostingService } from '@services/product-costing';
 import { ProductBomService } from '@services/product-bom';
+import { CostParametersService } from '@services/cost-parameters';
 import { ProductInterface } from '@interfaces/product';
 import { ProductVariantInterface } from '@interfaces/product-variant';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { ProductOperationInterface, ResourceCategory, RoutingStepInput } from '@interfaces/product-operation';
 import { ProductCostingInterface } from '@interfaces/product-costing';
+import { CostParameterInterface } from '@interfaces/cost-parameter';
 import { CompanyCurrencyPipe, RoundingMode } from '@pipes/company-currency-pipe';
 
 @Component({
@@ -34,6 +36,7 @@ export class ProductVariants implements OnInit {
   private readonly _productOperationsService = inject(ProductOperationsService);
   private readonly _productCostingService = inject(ProductCostingService);
   private readonly _productBomService = inject(ProductBomService);
+  private readonly _costParametersService = inject(CostParametersService);
 
   readonly currencyDecimals = signal<number>(2);
   readonly currencyRoundingMode = signal<RoundingMode>('HALF_UP');
@@ -83,6 +86,14 @@ export class ProductVariants implements OnInit {
   });
 
   // Drawer lateral de Receta (BOM)
+  readonly costParameters = signal<CostParameterInterface[]>([]);
+  readonly selectedOperationStage = signal<'ALL' | 'ENERGY' | 'LABOR'>('ALL');
+  readonly filteredCostParameters = computed<CostParameterInterface[]>(() => {
+    const stage = this.selectedOperationStage();
+    const list = this.costParameters();
+    if (stage === 'ALL') return list;
+    return list.filter((p) => p.cmpc_category === stage);
+  });
   readonly availableSupplies = signal<ProductInterface[]>([]);
   readonly isBomDrawerOpen = signal<boolean>(false);
   readonly selectedVariantForBom = signal<ProductVariantInterface | null>(null);
@@ -139,6 +150,10 @@ export class ProductVariants implements OnInit {
         const list = Array.isArray(res) ? res : res?.data || [];
         this.availableSupplies.set(list.filter((p) => p.prd_type === 'SUPPLY' && p.prd_active !== false));
       }
+    });
+
+    this._costParametersService.getParameters(cmpUuid).subscribe({
+      next: (res) => this.costParameters.set(res?.data || [])
     });
 
     this._priceTierService.getPriceTiers(cmpUuid).subscribe({
@@ -343,6 +358,19 @@ export class ProductVariants implements OnInit {
     this.opFormDuration.set(duration);
     this.opFormHourlyCost.set(hourlyCost);
     this.opFormFixedCost.set(fixedCost);
+    this.selectedOperationStage.set(category === 'MACHINE' ? 'ENERGY' : 'LABOR');
+  }
+
+  public applyCostParameter(cmpcUuid: string): void {
+    if (!cmpcUuid) return;
+    const param = this.costParameters().find((p) => p.cmpc_uuid === cmpcUuid);
+    if (!param) return;
+
+    this.opFormName.set(param.cmpc_label);
+    this.opFormCategory.set(param.cmpc_category === 'ENERGY' ? 'MACHINE' : 'MANUAL_LABOR');
+    this.opFormDuration.set(0);
+    this.opFormHourlyCost.set(0);
+    this.opFormFixedCost.set(Number(param.cmpc_value) || 0);
   }
 
   public addOperation(): void {
