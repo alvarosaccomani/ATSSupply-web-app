@@ -40,6 +40,12 @@ export class ProductVariants implements OnInit {
   readonly formFinish = signal<string>('STANDARD');
   readonly formSku = signal<string>('');
 
+  // Modal de precios por variante
+  readonly isPricesModalOpen = signal<boolean>(false);
+  readonly editingVariantForPrices = signal<ProductVariantInterface | null>(null);
+  readonly variantTierPrices = signal<{ prct_uuid: string; tierName: string; price: number }[]>([]);
+  readonly isSavingPrices = signal<boolean>(false);
+
   constructor() {
     effect(() => {
       const comp = this._companyContext.activeCompany();
@@ -149,5 +155,69 @@ export class ProductVariants implements OnInit {
         alert(err.error?.error || 'No se pudo eliminar la presentación.');
       }
     });
+  }
+
+  public openPricesModal(variant: ProductVariantInterface): void {
+    this.editingVariantForPrices.set(variant);
+    const items = this.priceTiers().map((t) => ({
+      prct_uuid: t.prct_uuid,
+      tierName: t.prct_name,
+      price: this.getVariantPrice(variant.prdv_uuid, t.prct_uuid) ?? 0
+    }));
+    this.variantTierPrices.set(items);
+    this.isPricesModalOpen.set(true);
+  }
+
+  public closePricesModal(): void {
+    this.isPricesModalOpen.set(false);
+    this.editingVariantForPrices.set(null);
+  }
+
+  public updateVariantTierPrice(prctUuid: string, value: number): void {
+    this.variantTierPrices.update((items) =>
+      items.map((item) => (item.prct_uuid === prctUuid ? { ...item, price: Number(value) || 0 } : item))
+    );
+  }
+
+  public saveVariantPrices(): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prod = this.product();
+    const variant = this.editingVariantForPrices();
+    if (!cmpUuid || !prod || !variant) return;
+
+    const otherPrices = (prod.prices || [])
+      .filter((p) => p.prdv_uuid !== variant.prdv_uuid)
+      .map((p) => ({
+        prct_uuid: p.prct_uuid,
+        prdv_uuid: p.prdv_uuid || null,
+        prdprc_price: Number(p.prdprc_price) || 0
+      }));
+
+    const newVariantPrices = this.variantTierPrices().map((item) => ({
+      prct_uuid: item.prct_uuid,
+      prdv_uuid: variant.prdv_uuid,
+      prdprc_price: Number(item.price) || 0
+    }));
+
+    this.isSavingPrices.set(true);
+    this._productService
+      .updateProduct(cmpUuid, prod.prd_uuid, {
+        prices: [...otherPrices, ...newVariantPrices] as any
+      })
+      .subscribe({
+        next: () => {
+          this.isSavingPrices.set(false);
+          this.isPricesModalOpen.set(false);
+          this.editingVariantForPrices.set(null);
+          this.successMessage.set('Precios de la presentación actualizados.');
+          setTimeout(() => this.successMessage.set(null), 3000);
+          this.loadData();
+        },
+        error: (err) => {
+          console.error('Error al guardar precios:', err);
+          alert(err.error?.error || 'No se pudieron guardar los precios.');
+          this.isSavingPrices.set(false);
+        }
+      });
   }
 }

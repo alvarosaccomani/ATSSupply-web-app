@@ -135,14 +135,24 @@
                   </td>
                 }
                 <td class="pe-3 text-end">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-danger"
-                    title="Eliminar presentación"
-                    (click)="deleteVariant(variant.prdv_uuid)"
-                  >
-                    <i class="bi bi-trash"></i>
-                  </button>
+                  <div class="btn-group btn-group-sm">
+                    <button
+                      type="button"
+                      class="btn btn-outline-primary"
+                      title="Editar precios de esta presentación"
+                      (click)="openPricesModal(variant)"
+                    >
+                      <i class="bi bi-tag"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger"
+                      title="Eliminar presentación"
+                      (click)="deleteVariant(variant.prdv_uuid)"
+                    >
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </div>
                 </td>
               </tr>
             } @empty {
@@ -158,3 +168,59 @@
     </div>
   </div>
 </div>
+
+<!-- Modal: Precios por Presentación -->
+@if (isPricesModalOpen()) {
+  <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-light">
+          <div>
+            <h5 class="modal-title fw-bold text-dark mb-0">
+              <i class="bi bi-tag-fill text-primary me-2"></i>Precios de Presentación
+            </h5>
+            <small class="text-muted">
+              {{ product()?.prd_name }} · {{ editingVariantForPrices()?.prdv_size || 'Estándar' }}
+              {{ editingVariantForPrices()?.prdv_color ? ' · ' + editingVariantForPrices()?.prdv_color : '' }}
+            </small>
+          </div>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="closePricesModal()"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="row g-3">
+            @for (item of variantTierPrices(); track item.prct_uuid) {
+              <div class="col-12 col-sm-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">{{ item.tierName }}</label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-white">$</span>
+                  <input
+                    type="number"
+                    class="form-control"
+                    min="0"
+                    step="1"
+                    [ngModel]="item.price"
+                    (ngModelChange)="updateVariantTierPrice(item.prct_uuid, $event)"
+                  />
+                </div>
+              </div>
+            } @empty {
+              <div class="col-12 text-center text-muted small py-2">
+                No hay listas de precios activas en la empresa.
+              </div>
+            }
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" (click)="closePricesModal()">Cancelar</button>
+          <button type="button" class="btn btn-primary fw-semibold" [disabled]="isSavingPrices()" (click)="saveVariantPrices()">
+            @if (isSavingPrices()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>Guardando...
+            } @else {
+              Guardar Precios
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
