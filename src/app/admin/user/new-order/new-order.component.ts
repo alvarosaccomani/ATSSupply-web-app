@@ -12,6 +12,8 @@ import { IndexedDbService } from '@services/indexed-db';
 import { PriceTierService } from '@services/price-tiers';
 import { CompanySettingsService } from '@services/company-settings';
 import { ProductVariantsService } from '@services/product-variants';
+import { CompanyShippingCarriersService } from '@services/company-shipping-carriers';
+import { CompanyShippingCarrierInterface } from '@interfaces/company-shipping-carrier';
 import { CustomerFormModal } from '@components/customer-form-modal/customer-form-modal';
 import { OrderCreateInput, OrderStatus } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
@@ -77,6 +79,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _companySettingsService = inject(CompanySettingsService);
   private readonly _productVariantService = inject(ProductVariantsService);
+  private readonly _companyShippingCarriersService = inject(CompanyShippingCarriersService);
 
   // Estado de carga y feedback
   readonly isLoading = signal<boolean>(false);
@@ -113,6 +116,7 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly shippingCarrier = signal<string>('');
   readonly trackingCode = signal<string>('');
   readonly shippingCost = signal<number>(0);
+  readonly companyShippingCarriers = signal<CompanyShippingCarrierInterface[]>([]);
 
   // Modal Alta Rápida de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -308,6 +312,13 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       }
     });
 
+    this._companyShippingCarriersService.getCompanyCarriers(cmp_uuid).subscribe({
+      next: (res) => {
+        const active = (res?.data || []).filter((c) => c.cmpshc_active);
+        this.companyShippingCarriers.set(active);
+      }
+    });
+
     // Cargar Clientes
     this._customerService.getCustomers(cmp_uuid).subscribe({
       next: (res) => {
@@ -468,6 +479,15 @@ export class NewOrderComponent implements OnInit, OnDestroy {
 
   public isProductExpanded(productId: string): boolean {
     return this.expandedProductIds().has(productId);
+  }
+
+  public onShippingCarrierSelect(shpcUuid: string): void {
+    if (!shpcUuid) return;
+    const found = this.companyShippingCarriers().find((c) => c.shpc_uuid === shpcUuid);
+    if (found) {
+      this.shippingCarrier.set(found.shippingCarrier?.shpc_name || '');
+      this.shippingCost.set(Number(found.cmpshc_basecost) || 0);
+    }
   }
 
   public resetOrderForm(): void {
