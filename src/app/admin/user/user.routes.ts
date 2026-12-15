@@ -31,6 +31,10 @@ export const USER_ROUTES: Routes = [
         loadComponent: () => import('./customers/customers.component').then((m) => m.CustomersComponent)
       },
       {
+        path: 'current-accounts',
+        loadComponent: () => import('./current-accounts/current-accounts').then((m) => m.CurrentAccounts)
+      },
+      {
         path: 'products',
         loadComponent: () => import('./products/products').then((m) => m.Products)
       },
