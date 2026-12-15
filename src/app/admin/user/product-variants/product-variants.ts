@@ -9,6 +9,7 @@ import { ProductVariantsService } from '@services/product-variants';
 import { PriceTierService } from '@services/price-tiers';
 import { ProductOperationsService } from '@services/product-operations';
 import { ProductCostingService } from '@services/product-costing';
+import { ProductBomService } from '@services/product-bom';
 import { ProductInterface } from '@interfaces/product';
 import { ProductVariantInterface } from '@interfaces/product-variant';
 import { PriceTierInterface } from '@interfaces/price-tier';
@@ -32,6 +33,7 @@ export class ProductVariants implements OnInit {
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _productOperationsService = inject(ProductOperationsService);
   private readonly _productCostingService = inject(ProductCostingService);
+  private readonly _productBomService = inject(ProductBomService);
 
   readonly currencyDecimals = signal<number>(2);
   readonly currencyRoundingMode = signal<RoundingMode>('HALF_UP');
@@ -80,6 +82,14 @@ export class ProductVariants implements OnInit {
     return cost * (1 + margin / 100);
   });
 
+  // Drawer lateral de Receta (BOM)
+  readonly availableSupplies = signal<ProductInterface[]>([]);
+  readonly isBomDrawerOpen = signal<boolean>(false);
+  readonly selectedVariantForBom = signal<ProductVariantInterface | null>(null);
+  readonly bomItems = signal<{ prd_uuid_supply: string; quantityPerUnit: number }[]>([]);
+  readonly isLoadingBom = signal<boolean>(false);
+  readonly isSavingBom = signal<boolean>(false);
+
   constructor() {
     effect(() => {
       const comp = this._companyContext.activeCompany();
@@ -122,6 +132,13 @@ export class ProductVariants implements OnInit {
     this._productService.getProductById(cmpUuid, prdUuid).subscribe({
       next: (res) => this.product.set(res?.data || null),
       error: (err) => console.warn('No se pudo cargar el producto padre:', err)
+    });
+
+    this._productService.getProducts(cmpUuid).subscribe({
+      next: (res) => {
+        const list = Array.isArray(res) ? res : res?.data || [];
+        this.availableSupplies.set(list.filter((p) => p.prd_type === 'SUPPLY' && p.prd_active !== false));
+      }
     });
 
     this._priceTierService.getPriceTiers(cmpUuid).subscribe({
@@ -408,6 +425,97 @@ export class ProductVariants implements OnInit {
       error: (err) => {
         console.error('Error al calcular escandallo:', err);
         this.isCalculatingCosting.set(false);
+      }
+    });
+  }
+
+  // ==========================================
+  // DRAWER LATERAL DE RECETA (BOM)
+  // ==========================================
+
+  public openBomDrawer(variant: ProductVariantInterface): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prdUuid = this.prdUuid();
+    if (!cmpUuid || !prdUuid) return;
+
+    this.selectedVariantForBom.set(variant);
+    this.isBomDrawerOpen.set(true);
+    this.isLoadingBom.set(true);
+
+    this._productBomService.getRecipe(cmpUuid, prdUuid).subscribe({
+      next: (res) => {
+        const allItems = res?.data || [];
+        const variantItems = allItems
+          .filter((item: any) => item.prdv_uuid_finished === variant.prdv_uuid)
+          .map((item: any) => ({
+            prd_uuid_supply: item.prd_uuid_supply,
+            quantityPerUnit: Number(item.prdbom_quantityperunit) || 0
+          }));
+        this.bomItems.set(variantItems);
+        this.isLoadingBom.set(false);
+      },
+      error: () => {
+        this.bomItems.set([]);
+        this.isLoadingBom.set(false);
+      }
+    });
+  }
+
+  public closeBomDrawer(): void {
+    this.isBomDrawerOpen.set(false);
+    this.selectedVariantForBom.set(null);
+    this.bomItems.set([]);
+  }
+
+  public addBomItem(): void {
+    const supplies = this.availableSupplies();
+    if (supplies.length === 0) return;
+    this.bomItems.update((items) => [
+      ...items,
+      { prd_uuid_supply: supplies[0].prd_uuid, quantityPerUnit: 1 }
+    ]);
+  }
+
+  public removeBomItem(index: number): void {
+    this.bomItems.update((items) => items.filter((_, i) => i !== index));
+  }
+
+  public updateBomItemSupply(index: number, prdUuidSupply: string): void {
+    this.bomItems.update((items) =>
+      items.map((item, i) => (i === index ? { ...item, prd_uuid_supply: prdUuidSupply } : item))
+    );
+  }
+
+  public updateBomItemQuantity(index: number, qty: number): void {
+    this.bomItems.update((items) =>
+      items.map((item, i) => (i === index ? { ...item, quantityPerUnit: Number(qty) || 0 } : item))
+    );
+  }
+
+  public saveBom(): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    const prdUuid = this.prdUuid();
+    const variant = this.selectedVariantForBom();
+    if (!cmpUuid || !prdUuid || !variant) return;
+
+    this.isSavingBom.set(true);
+    const payload = this.bomItems().map((item) => ({
+      prd_uuid_supply: item.prd_uuid_supply,
+      prdv_uuid_finished: variant.prdv_uuid,
+      prdbom_quantityperunit: item.quantityPerUnit
+    }));
+
+    this._productBomService.setFullRecipe(cmpUuid, prdUuid, payload as any).subscribe({
+      next: () => {
+        this.isSavingBom.set(false);
+        this.isBomDrawerOpen.set(false);
+        this.successMessage.set('Receta (BOM) de la presentación guardada.');
+        setTimeout(() => this.successMessage.set(null), 3000);
+      },
+      error: (err) => {
+        console.error('Error al guardar BOM:', err);
+        alert(err.error?.error || 'No se pudo guardar la receta.');
+        this.isSavingBom.set(false);
       }
     });
   }
