@@ -112,5 +112,25 @@ export const DEFAULT_COMPANY_SETTINGS: DefaultCompanySettingTemplate[] = [
     dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
     cmps_options: 'PRODUCT,VARIANT',
     cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'CURRENCY_DECIMALS',
+    cmps_parameter: 'Cantidad de Decimales en Moneda',
+    cmps_description: 'Define la cantidad de decimales a mostrar en costos, subtotales y precios (0, 2 o 4).',
+    cmps_value: '2',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: '0,2,4',
+    cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'CURRENCY_ROUNDING_MODE',
+    cmps_parameter: 'Modo de Redondeo en Moneda',
+    cmps_description: 'Define cómo se redondean los importes: HALF_UP (estándar), CEIL (arriba), FLOOR (abajo), TRUNC (truncar).',
+    cmps_value: 'HALF_UP',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: 'HALF_UP,CEIL,FLOOR,TRUNC',
+    cmps_group: 'VENTAS'
   }
 ];
