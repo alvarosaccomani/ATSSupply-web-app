@@ -188,14 +188,13 @@
             <td class="pe-3 text-end">
               <div class="btn-group btn-group-sm">
                 @if (enableProductVariants()) {
-                  <button
-                    type="button"
+                  <a
                     class="btn btn-outline-primary"
                     title="Gestionar Variantes (Colores/Tamaños)"
-                    (click)="openVariantsModal(product)"
+                    [routerLink]="['/admin/user/products', product.prd_uuid, 'variants']"
                   >
                     <i class="bi bi-boxes"></i>
-                  </button>
+                  </a>
                 }
                 @if (product.prd_type === 'FINISHED' && !enableProductVariants()) {
                   <button

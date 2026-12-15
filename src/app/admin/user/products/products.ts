@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
 import { CompanySettingsService } from '@services/company-settings';
 import { ProductService } from '@services/products';
@@ -34,7 +35,7 @@ export interface RecipeFormItem {
 @Component({
   selector: 'app-products',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './products.html',
   styleUrl: './products.scss'
 })
