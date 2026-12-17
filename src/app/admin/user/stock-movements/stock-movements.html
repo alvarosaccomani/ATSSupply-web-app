@@ -178,6 +178,22 @@
         </select>
       </div>
 
+      <!-- Filtro por Depósito -->
+      @if (deposits().length > 0) {
+        <div class="col-6 col-md-2">
+          <select
+            class="form-select form-select-sm"
+            [ngModel]="selectedDepositUuid()"
+            (ngModelChange)="selectedDepositUuid.set($event); onFilterChange()"
+          >
+            <option value="">Todos los depósitos</option>
+            @for (d of deposits(); track d.dep_uuid) {
+              <option [value]="d.dep_uuid">{{ d.dep_name }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <!-- Filtro Fecha Desde -->
       <div class="col-6 col-md-2">
         <input

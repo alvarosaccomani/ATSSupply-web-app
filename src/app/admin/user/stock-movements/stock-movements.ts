@@ -43,6 +43,7 @@ export class StockMovements implements OnInit {
   // Filtros
   readonly selectedProductUuid = signal<string>('');
   readonly selectedType = signal<string>('');
+  readonly selectedDepositUuid = signal<string>('');
   readonly filterStartDate = signal<string>('');
   readonly filterEndDate = signal<string>('');
   readonly searchQuery = signal<string>('');
@@ -88,6 +89,7 @@ export class StockMovements implements OnInit {
     const list = this.movements();
     const prdUuid = this.selectedProductUuid();
     const type = this.selectedType();
+    const depUuid = this.selectedDepositUuid();
     const query = this.searchQuery().trim().toLowerCase();
     const start = this.filterStartDate();
     const end = this.filterEndDate();
@@ -98,6 +100,9 @@ export class StockMovements implements OnInit {
 
       // Filtro por tipo
       if (type && m.stkm_type !== type) return false;
+
+      // Filtro por depósito
+      if (depUuid && m.dep_uuid !== depUuid) return false;
 
       // Filtro por fechas
       if (start || end) {
