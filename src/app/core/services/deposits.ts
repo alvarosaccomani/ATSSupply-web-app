@@ -42,7 +42,7 @@ export class DepositsService {
   ): Observable<SingleResult<DepositProductStockInterface[]>> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
     return this.http.get<SingleResult<DepositProductStockInterface[]>>(
-      `${environment.apiUrl}deposit/${cmp_uuid}/${dep_uuid}/stock`,
+      `${environment.apiUrl}deposit-stock/${cmp_uuid}/${dep_uuid}`,
       { headers }
     );
   }
