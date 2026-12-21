@@ -131,6 +131,8 @@
                 <thead class="table-light">
                   <tr>
                     <th>Orden</th>
+                    <th>Emisión</th>
+                    <th>Cobro</th>
                     <th>Cliente</th>
                     <th>Método</th>
                     <th class="text-end">Monto</th>
@@ -140,6 +142,8 @@
                   @for (ord of group.orders; track ord.ord_uuid) {
                     <tr>
                       <td class="fw-semibold">{{ ord.orderNumber }}</td>
+                      <td class="small text-muted">{{ ord.orderDateDisplay }}</td>
+                      <td class="small text-muted">{{ ord.deliveryDateDisplay }}</td>
                       <td>{{ ord.customerName }}</td>
                       <td>
                         <span

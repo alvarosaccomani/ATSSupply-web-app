@@ -14,6 +14,8 @@ import { OrderInterface } from '@interfaces/order';
 export interface CollectionOrderItem {
   ord_uuid: string;
   orderNumber: string;
+  orderDateDisplay: string;
+  deliveryDateDisplay: string;
   customerName: string;
   paymentMethod: string;
   cashAmount: number;
@@ -107,9 +109,14 @@ export class Collections {
           const effectiveTransfer =
             transfer > 0 ? transfer : ord.ord_paymentmethod === 'TRANSFERENCIA' ? total : 0;
 
+          const rawOrderDate = (ord.ord_orderdate || '').toString().slice(0, 10);
+          const rawDeliveryDate = (ord.ord_deliverydate || '').toString().slice(0, 10);
+
           const item: CollectionOrderItem = {
             ord_uuid: ord.ord_uuid,
             orderNumber: formatOrderNumber(ord),
+            orderDateDisplay: rawOrderDate ? formatYmdToDisplay(rawOrderDate) : '-',
+            deliveryDateDisplay: rawDeliveryDate ? formatYmdToDisplay(rawDeliveryDate) : '-',
             customerName: ord.customer?.cus_name || 'Cliente sin nombre',
             paymentMethod: ord.ord_paymentmethod || 'EFECTIVO',
             cashAmount: effectiveCash,
