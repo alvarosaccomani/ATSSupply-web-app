@@ -100,7 +100,7 @@ export interface OrderFilters {
   period?: OrderPeriod;
   startDate?: string;
   endDate?: string;
-  dateField?: 'order' | 'scheduled';
+  dateField?: 'order' | 'scheduled' | 'delivery';
   scheduledDate?: string;
   scheduledFrom?: string;
   scheduledTo?: string;

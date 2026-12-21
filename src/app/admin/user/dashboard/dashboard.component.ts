@@ -537,6 +537,7 @@ export class DashboardComponent {
     const currentUserUuid = this._authService.currentUser()?.usr_uuid;
     const period = this.selectedPeriod();
     const orderFilters: OrderFilters = {
+      dateField: 'delivery',
       ...(period === 'range'
         ? {
             startDate: this.customStartDate() || undefined,
