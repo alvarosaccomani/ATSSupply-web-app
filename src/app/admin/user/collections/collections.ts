@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CompanyContextService } from '@services/company-context';
 import {
   OrderFilters,
@@ -35,13 +36,14 @@ export interface CollectionDayGroup {
 @Component({
   selector: 'app-collections',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './collections.html',
   styleUrl: './collections.scss'
 })
 export class Collections {
   private readonly _companyContext = inject(CompanyContextService);
   private readonly _orderService = inject(OrderService);
+  private readonly _route = inject(ActivatedRoute);
 
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -62,6 +64,22 @@ export class Collections {
   );
 
   constructor() {
+    const qp = this._route.snapshot.queryParamMap;
+    const periodParam = qp.get('period');
+    if (
+      periodParam === 'day' ||
+      periodParam === 'week' ||
+      periodParam === 'month' ||
+      periodParam === 'year' ||
+      periodParam === 'range'
+    ) {
+      this.selectedPeriod.set(periodParam);
+    }
+    const startParam = qp.get('startDate');
+    const endParam = qp.get('endDate');
+    if (startParam) this.customStartDate.set(startParam);
+    if (endParam) this.customEndDate.set(endParam);
+
     effect(() => {
       const company = this._companyContext.activeCompany();
       if (company?.cmp_uuid) {
