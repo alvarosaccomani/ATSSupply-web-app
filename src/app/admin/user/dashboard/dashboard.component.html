@@ -184,6 +184,11 @@
       <div [ngClass]="isSeller() ? 'col-6 col-md-3' : 'col-4'">
         <a
           routerLink="/admin/user/collections"
+          [queryParams]="{
+            period: selectedPeriod(),
+            startDate: selectedPeriod() === 'range' ? customStartDate() : null,
+            endDate: selectedPeriod() === 'range' ? customEndDate() : null
+          }"
           class="p-3 rounded-3 h-100 d-flex flex-column justify-content-center text-decoration-none"
           style="background: #dcfce7; cursor: pointer;"
         >

@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -109,6 +109,7 @@ export class DashboardComponent {
   private readonly _menusService = inject(MenusService);
   private readonly _companyMenusService = inject(CompanyMenusService);
   private readonly _customerService = inject(CustomerService);
+  private readonly _route = inject(ActivatedRoute);
 
   readonly isOwner = this._companyContext.isOwner;
   readonly isSeller = this._companyContext.isSeller;
@@ -442,6 +443,22 @@ export class DashboardComponent {
   );
 
   constructor() {
+    const qp = this._route.snapshot.queryParamMap;
+    const periodParam = qp.get('period');
+    if (
+      periodParam === 'day' ||
+      periodParam === 'week' ||
+      periodParam === 'month' ||
+      periodParam === 'year' ||
+      periodParam === 'range'
+    ) {
+      this.selectedPeriod.set(periodParam);
+    }
+    const startParam = qp.get('startDate');
+    const endParam = qp.get('endDate');
+    if (startParam) this.customStartDate.set(startParam);
+    if (endParam) this.customEndDate.set(endParam);
+
     // Reaccionar automáticamente ante cambios de compañía activa, rol activo o usuario autenticado
     effect(() => {
       const comp = this._companyContext.activeCompany();
