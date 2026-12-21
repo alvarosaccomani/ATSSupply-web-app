@@ -419,11 +419,7 @@ export class DashboardComponent {
       }, 0)
   );
 
-  readonly kpiPendingAmount = computed<number>(() =>
-    this.orders()
-      .filter((order) => order.rawStatus !== 'PAGADO' && order.rawStatus !== 'CANCELADO')
-      .reduce((acc, order) => acc + order.total, 0)
-  );
+  readonly kpiPendingAmount = signal<number>(0);
 
   // Seller Commission KPIs (excluding CANCELADO orders)
   readonly kpiCommissionPaid = computed<number>(() =>
@@ -567,8 +563,31 @@ export class DashboardComponent {
     if (isSellerRole && !currentUserUuid) {
       this.orders.set([]);
       this.rawOrders.set([]);
+      this.kpiPendingAmount.set(0);
       this.isLoading.set(false);
     } else {
+      const sellerFilter =
+        isSellerRole && currentUserUuid ? { usr_uuid_seller: currentUserUuid } : {};
+
+      forkJoin({
+        ctaCte: this._orderService
+          .getOrders(cmp_uuid, { status: 'CUENTA_CORRIENTE', ...sellerFilter })
+          .pipe(catchError(() => of(null))),
+        debe: this._orderService
+          .getOrders(cmp_uuid, { status: 'ENTREGADO_DEBE', ...sellerFilter })
+          .pipe(catchError(() => of(null)))
+      }).subscribe(({ ctaCte, debe }) => {
+        const pendingOrders = [
+          ...(Array.isArray(ctaCte?.data) ? ctaCte.data : []),
+          ...(Array.isArray(debe?.data) ? debe.data : [])
+        ];
+        const totalPending = pendingOrders.reduce(
+          (sum, ord) => sum + (Number(ord.ord_totalamount) || 0),
+          0
+        );
+        this.kpiPendingAmount.set(totalPending);
+      });
+
       this._orderService.getOrders(cmp_uuid, orderFilters).subscribe({
         next: (res) => {
           this.isLoading.set(false);
