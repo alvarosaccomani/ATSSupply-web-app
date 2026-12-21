@@ -1,1 +1,169 @@
-<p>collections works!</p>
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h4 class="fw-bold mb-1">
+        <i class="bi bi-cash-coin me-2 text-success"></i>Composición de Cobros
+      </h4>
+      <p class="text-muted small mb-0">Detalle de órdenes cobradas agrupadas por fecha y método de pago</p>
+    </div>
+
+    <div class="ats-card px-4 py-2 text-end" style="background: #dcfce7;">
+      <small class="text-success d-block fw-semibold">Total Cobrado</small>
+      <span class="fw-bold fs-4 text-success">{{ formatMoney(totalCollected()) }}</span>
+      <small class="text-success d-block" style="font-size: 0.75rem;">
+        Efec: {{ formatMoney(totalCash()) }} | Transf: {{ formatMoney(totalTransfer()) }}
+      </small>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Filtro de período">
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="selectedPeriod() === 'day'"
+        [class.btn-outline-secondary]="selectedPeriod() !== 'day'"
+        (click)="onPeriodChange('day')"
+      >
+        Día
+      </button>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="selectedPeriod() === 'week'"
+        [class.btn-outline-secondary]="selectedPeriod() !== 'week'"
+        (click)="onPeriodChange('week')"
+      >
+        Semana
+      </button>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="selectedPeriod() === 'month'"
+        [class.btn-outline-secondary]="selectedPeriod() !== 'month'"
+        (click)="onPeriodChange('month')"
+      >
+        Mes
+      </button>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="selectedPeriod() === 'year'"
+        [class.btn-outline-secondary]="selectedPeriod() !== 'year'"
+        (click)="onPeriodChange('year')"
+      >
+        Año
+      </button>
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="selectedPeriod() === 'range'"
+        [class.btn-outline-secondary]="selectedPeriod() !== 'range'"
+        (click)="onPeriodChange('range')"
+      >
+        Entre fechas
+      </button>
+    </div>
+
+    @if (selectedPeriod() === 'range') {
+      <div class="d-flex align-items-center gap-1">
+        <input
+          type="date"
+          class="form-control form-control-sm"
+          [value]="customStartDate()"
+          (change)="customStartDate.set($any($event.target).value)"
+        />
+        <span class="text-muted small">-</span>
+        <input
+          type="date"
+          class="form-control form-control-sm"
+          [value]="customEndDate()"
+          (change)="customEndDate.set($any($event.target).value)"
+        />
+        <button type="button" class="btn btn-sm btn-success" (click)="applyCustomDateRange()">
+          Aplicar
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert alert-warning py-2 small">
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ errorMessage() }}
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5 text-muted">
+      <div class="spinner-border spinner-border-sm text-success mb-2" role="status"></div>
+      <div class="small">Cargando cobros...</div>
+    </div>
+  } @else {
+    <div class="d-flex flex-column gap-2">
+      @for (group of dayGroups(); track group.dateYmd) {
+        <div class="ats-card p-3">
+          <div
+            class="d-flex flex-wrap justify-content-between align-items-center gap-2"
+            style="cursor: pointer;"
+            (click)="toggleDate(group.dateYmd)"
+          >
+            <div>
+              <div class="fw-bold text-dark">{{ group.dateDisplay }}</div>
+              <small class="text-muted">
+                {{ group.orders.length }} {{ group.orders.length === 1 ? 'orden' : 'órdenes' }} •
+                Efec: {{ formatMoney(group.cashAmount) }} | Transf: {{ formatMoney(group.transferAmount) }}
+              </small>
+            </div>
+
+            <div class="d-flex align-items-center gap-3">
+              <span class="fw-bold fs-5 text-success">{{ formatMoney(group.totalAmount) }}</span>
+              <i
+                class="bi"
+                [class.bi-chevron-down]="expandedDate() !== group.dateYmd"
+                [class.bi-chevron-up]="expandedDate() === group.dateYmd"
+              ></i>
+            </div>
+          </div>
+
+          @if (expandedDate() === group.dateYmd) {
+            <div class="table-responsive mt-3 pt-3 border-top">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Orden</th>
+                    <th>Cliente</th>
+                    <th>Método</th>
+                    <th class="text-end">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (ord of group.orders; track ord.ord_uuid) {
+                    <tr>
+                      <td class="fw-semibold">{{ ord.orderNumber }}</td>
+                      <td>{{ ord.customerName }}</td>
+                      <td>
+                        <span
+                          class="badge"
+                          [class.bg-success]="ord.paymentMethod === 'EFECTIVO'"
+                          [class.bg-info]="ord.paymentMethod === 'TRANSFERENCIA'"
+                          [class.text-dark]="ord.paymentMethod === 'TRANSFERENCIA'"
+                        >
+                          {{ ord.paymentMethod }}
+                        </span>
+                      </td>
+                      <td class="text-end fw-semibold text-success">{{ formatMoney(ord.total) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      } @empty {
+        <div class="ats-card p-4 text-center text-muted small">
+          No hay cobros registrados para el período seleccionado.
+        </div>
+      }
+    </div>
+  }
+</div>
