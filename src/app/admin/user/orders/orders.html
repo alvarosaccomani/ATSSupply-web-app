@@ -536,6 +536,15 @@
                         >
                           <i class="bi bi-x-lg"></i>
                         </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-outline-primary py-0 px-2"
+                          title="Reactivar Pedido"
+                          (click)="openReactivateModal(ord)"
+                        >
+                          <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
                       }
                     }
                   </div>
@@ -824,6 +833,15 @@
               >
                 <i class="bi bi-x-circle me-1"></i>Cancelar Pedido
               </button>
+            } @else if (canManageOrderPayments() && order.ord_status === 'CANCELADO') {
+              <button
+                type="button"
+                class="btn btn-outline-primary btn-sm"
+                (click)="closeDetailModal(); openReactivateModal(order)"
+                [disabled]="isActionLoading()"
+              >
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Reactivar Pedido
+              </button>
             }
           </div>
 
@@ -862,6 +880,78 @@
   </div>
 }
 
+<!-- MODAL REACTIVAR PEDIDO -->
+@if (orderToReactivate(); as ord) {
+  <div class="modal d-block" tabindex="-1" style="background: rgba(0, 0, 0, 0.5);">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-primary text-white py-2">
+          <h6 class="modal-title fw-bold mb-0">
+            <i class="bi bi-arrow-counterclockwise me-2"></i>Reactivar Pedido
+          </h6>
+          <button
+            type="button"
+            class="btn-close btn-close-white"
+            (click)="closeReactivateModal()"
+            [disabled]="isActionLoading()"
+          ></button>
+        </div>
+        <div class="modal-body p-3">
+          <p class="small text-muted mb-2">
+            El pedido <strong>{{ formatOrderNum(ord) }}</strong> pasará a <strong>Pendiente de Entrega</strong>.
+          </p>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Fecha de entrega programada</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [value]="reactivateDate()"
+              [disabled]="reactivateUseToday() || isActionLoading()"
+              (change)="reactivateDate.set($any($event.target).value)"
+            />
+          </div>
+          <div class="form-check">
+            <input
+              id="reactivateUseTodayCheck"
+              type="checkbox"
+              class="form-check-input"
+              [checked]="reactivateUseToday()"
+              [disabled]="isActionLoading()"
+              (change)="onReactivateUseTodayChange($any($event.target).checked)"
+            />
+            <label class="form-check-label small" for="reactivateUseTodayCheck">
+              Tomar fecha de hoy
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer bg-light p-2 justify-content-end">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="closeReactivateModal()"
+            [disabled]="isActionLoading()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm px-3"
+            (click)="confirmReactivateOrder()"
+            [disabled]="isActionLoading() || !reactivateDate()"
+          >
+            @if (isActionLoading()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>
+              <span>Reactivando...</span>
+            } @else {
+              <span>Reactivar</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
 <!-- MODAL: CONFIRMACIÓN DE CANCELACIÓN -->
 @if (canManageOrderPayments() && isCancelModalOpen() && orderToCancel(); as ord) {
   <div class="modal-backdrop fade show" style="z-index: 1060;"></div>
@@ -892,6 +982,78 @@
               <span>Cancelando...</span>
             } @else {
               <span>Sí, cancelar</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL REACTIVAR PEDIDO -->
+@if (orderToReactivate(); as ord) {
+  <div class="modal d-block" tabindex="-1" style="background: rgba(0, 0, 0, 0.5);">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-primary text-white py-2">
+          <h6 class="modal-title fw-bold mb-0">
+            <i class="bi bi-arrow-counterclockwise me-2"></i>Reactivar Pedido
+          </h6>
+          <button
+            type="button"
+            class="btn-close btn-close-white"
+            (click)="closeReactivateModal()"
+            [disabled]="isActionLoading()"
+          ></button>
+        </div>
+        <div class="modal-body p-3">
+          <p class="small text-muted mb-2">
+            El pedido <strong>{{ formatOrderNum(ord) }}</strong> pasará a <strong>Pendiente de Entrega</strong>.
+          </p>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Fecha de entrega programada</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [value]="reactivateDate()"
+              [disabled]="reactivateUseToday() || isActionLoading()"
+              (change)="reactivateDate.set($any($event.target).value)"
+            />
+          </div>
+          <div class="form-check">
+            <input
+              id="reactivateUseTodayCheck"
+              type="checkbox"
+              class="form-check-input"
+              [checked]="reactivateUseToday()"
+              [disabled]="isActionLoading()"
+              (change)="onReactivateUseTodayChange($any($event.target).checked)"
+            />
+            <label class="form-check-label small" for="reactivateUseTodayCheck">
+              Tomar fecha de hoy
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer bg-light p-2 justify-content-end">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="closeReactivateModal()"
+            [disabled]="isActionLoading()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm px-3"
+            (click)="confirmReactivateOrder()"
+            [disabled]="isActionLoading() || !reactivateDate()"
+          >
+            @if (isActionLoading()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>
+              <span>Reactivando...</span>
+            } @else {
+              <span>Reactivar</span>
             }
           </button>
         </div>

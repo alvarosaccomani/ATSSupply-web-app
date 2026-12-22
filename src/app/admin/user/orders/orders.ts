@@ -545,6 +545,70 @@ export class Orders implements OnInit {
       });
   }
 
+  readonly orderToReactivate = signal<OrderInterface | null>(null);
+  readonly reactivateDate = signal<string>('');
+  readonly reactivateUseToday = signal<boolean>(false);
+
+  public openReactivateModal(order: OrderInterface): void {
+    this.orderToReactivate.set(order);
+    this.reactivateUseToday.set(false);
+    this.reactivateDate.set(this._getDefaultReactivateDate(order));
+  }
+
+  public closeReactivateModal(): void {
+    this.orderToReactivate.set(null);
+  }
+
+  public onReactivateUseTodayChange(checked: boolean): void {
+    this.reactivateUseToday.set(checked);
+    if (checked) {
+      this.reactivateDate.set(getLocalDateYmd());
+    } else {
+      const ord = this.orderToReactivate();
+      if (ord) {
+        this.reactivateDate.set(this._getDefaultReactivateDate(ord));
+      }
+    }
+  }
+
+  private _getDefaultReactivateDate(order: OrderInterface): string {
+    const scheduled = (order.ord_scheduleddate || '').toString().slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(scheduled)) return scheduled;
+    const cancelledAt = (order.ord_updatedat || '').toString().slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cancelledAt)) return cancelledAt;
+    return getLocalDateYmd();
+  }
+
+  public confirmReactivateOrder(): void {
+    if (!this.canManageOrderPayments()) return;
+    const cmp = this.activeCompany();
+    const ord = this.orderToReactivate();
+    const targetDate = this.reactivateDate();
+    if (!cmp?.cmp_uuid || !ord || !targetDate) return;
+
+    this.isActionLoading.set(true);
+    this._orderService
+      .updateOrder(cmp.cmp_uuid, ord.ord_uuid, {
+        ord_status: 'PENDIENTE_DE_ENTREGA',
+        ord_scheduleddate: targetDate
+      })
+      .subscribe({
+        next: () => {
+          this.isActionLoading.set(false);
+          this.closeReactivateModal();
+          this.successMessage.set(
+            `El pedido ${formatOrderNumber(ord)} fue reactivado a Pendiente de Entrega para el ${targetDate}.`
+          );
+          this.loadData();
+          setTimeout(() => this.successMessage.set(null), 5000);
+        },
+        error: (err) => {
+          this.isActionLoading.set(false);
+          this.errorMessage.set(err.error?.message || 'No se pudo reactivar el pedido.');
+        }
+      });
+  }
+
   public markAsPaid(order: OrderInterface): void {
     if (!this.canManageOrderPayments()) return;
     const cmp = this.activeCompany();
