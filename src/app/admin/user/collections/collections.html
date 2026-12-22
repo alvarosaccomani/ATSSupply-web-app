@@ -155,7 +155,12 @@
                       <td class="fw-semibold">{{ ord.orderNumber }}</td>
                       <td class="small text-muted">{{ ord.orderDateDisplay }}</td>
                       <td class="small text-muted">{{ ord.deliveryDateDisplay }}</td>
-                      <td>{{ ord.customerName }}</td>
+                      <td>
+                        <div>{{ ord.customerName }}</div>
+                        @if (ord.customerAddress) {
+                          <small class="text-muted">{{ ord.customerAddress }}</small>
+                        }
+                      </td>
                       <td>
                         <span
                           class="badge"

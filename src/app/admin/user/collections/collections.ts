@@ -18,6 +18,7 @@ export interface CollectionOrderItem {
   orderDateDisplay: string;
   deliveryDateDisplay: string;
   customerName: string;
+  customerAddress: string;
   paymentMethod: string;
   cashAmount: number;
   transferAmount: number;
@@ -136,6 +137,7 @@ export class Collections {
             orderDateDisplay: rawOrderDate ? formatYmdToDisplay(rawOrderDate) : '-',
             deliveryDateDisplay: rawDeliveryDate ? formatYmdToDisplay(rawDeliveryDate) : '-',
             customerName: ord.customer?.cus_name || 'Cliente sin nombre',
+            customerAddress: ord.customer?.cus_address || '',
             paymentMethod: ord.ord_paymentmethod || 'EFECTIVO',
             cashAmount: effectiveCash,
             transferAmount: effectiveTransfer,
