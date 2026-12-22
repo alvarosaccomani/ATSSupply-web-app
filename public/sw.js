@@ -5,8 +5,8 @@
 const DEV_CACHE_NAME = 'ats-supply-dev-cache-v1';
 const DEV_API_CACHE_NAME = 'ats-supply-dev-api-v1';
 
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
+self.addEventListener('install', () => {
+  // Wait for explicit SKIP_WAITING message so active sessions are not reloaded unexpectedly
 });
 
 self.addEventListener('activate', (event) => {
