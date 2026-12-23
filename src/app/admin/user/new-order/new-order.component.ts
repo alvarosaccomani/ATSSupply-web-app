@@ -12,13 +12,17 @@ import { IndexedDbService } from '@services/indexed-db';
 import { PriceTierService } from '@services/price-tiers';
 import { CompanySettingsService } from '@services/company-settings';
 import { UserRolesCompanyService } from '@services/user-roles-company';
+import { ProductVariantsService } from '@services/product-variants';
+import { CompanyShippingCarriersService } from '@services/company-shipping-carriers';
+import { CompanyShippingCarrierInterface } from '@interfaces/company-shipping-carrier';
 import { CustomerFormModal, CustomerModalData } from '@components/customer-form-modal/customer-form-modal';
 import { CustomerSearchSelect } from '@components/customer-search-select/customer-search-select';
 import { DriverAssignmentMode, OrderCreateInput, OrderStatus, PaymentMethod } from '@interfaces/order';
 import { PriceTierInterface } from '@interfaces/price-tier';
 import { CustomerInterface, CustomerStreetSide } from '@interfaces/customer';
+import { ProductVariantInterface } from '@interfaces/product-variant';
 
-export type PriceTierCode = 'A' | 'B' | 'C';
+export type PriceTierCode = 'A' | 'B' | 'C' | string;
 
 export interface PosCustomer {
   id: string;
@@ -35,17 +39,29 @@ export interface PosCustomer {
   distanceMeters?: number;
 }
 
+export interface PosVariant {
+  id: string;
+  sku?: string | null;
+  size?: string | null;
+  color?: string | null;
+  stock: number;
+  prices: Record<string, number>;
+}
+
 export interface PosProduct {
   id: string;
   name: string;
   stock: number;
   reservedStock: number;
   availableStock: number;
-  prices: Record<PriceTierCode, number>;
+  prices: Record<string, number>;
+  rawPrices?: any[];
+  variants?: PosVariant[];
 }
 
 export interface CartItem {
   productId: string;
+  variantId?: string | null;
   productName: string;
   quantity: number;
   unitPrice: number;
@@ -71,6 +87,8 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   private readonly _priceTierService = inject(PriceTierService);
   private readonly _companySettingsService = inject(CompanySettingsService);
   private readonly _userRolesCompanyService = inject(UserRolesCompanyService);
+  private readonly _productVariantService = inject(ProductVariantsService);
+  private readonly _companyShippingCarriersService = inject(CompanyShippingCarriersService);
 
   // Estado de carga y feedback
   readonly isLoading = signal<boolean>(false);
@@ -88,6 +106,11 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly selectedCustomerId = signal<string>('');
   readonly isDetectingLocation = signal<boolean>(false);
   readonly nearestCustomerNotice = signal<{ name: string; distanceFormatted: string } | null>(null);
+
+  // Modalidad de venta y catálogo
+  readonly salesMode = signal<'PRODUCT' | 'VARIANT'>('PRODUCT');
+  readonly isVariantMode = computed<boolean>(() => this.salesMode() === 'VARIANT');
+  readonly expandedProductIds = signal<Set<string>>(new Set<string>());
 
   // Catálogo de Productos con Matriz de Precios
   readonly products = signal<PosProduct[]>([]);
@@ -123,6 +146,12 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly scheduledDateDisplay = computed<string>(() =>
     formatYmdToDisplay(this.scheduledDate())
   );
+  readonly enabledDeliveryModes = signal<string[]>(['REPARTO_PROPIO']);
+  readonly selectedDeliveryMode = signal<string>('REPARTO_PROPIO');
+  readonly shippingCarrier = signal<string>('');
+  readonly trackingCode = signal<string>('');
+  readonly shippingCost = signal<number>(0);
+  readonly companyShippingCarriers = signal<CompanyShippingCarrierInterface[]>([]);
 
   // Modal Alta Rápida de Cliente (Componente Reutilizable)
   readonly showQuickCustomerModal = signal<boolean>(false);
@@ -140,31 +169,72 @@ export class NewOrderComponent implements OnInit, OnDestroy {
   readonly cartItems = computed<CartItem[]>(() => {
     const tier = this.activePriceTier();
     const quantities = this.draftQuantities();
-    return this.products()
-      .map((p) => {
+    const isVar = this.isVariantMode();
+    const items: CartItem[] = [];
+
+    for (const p of this.products()) {
+      if (isVar && p.variants && p.variants.length > 0) {
+        for (const v of p.variants) {
+          const key = `${p.id}__${v.id}`;
+          const qty = quantities[key] || 0;
+          if (qty > 0) {
+            const unitPrice = v.prices[tier] || p.prices[tier] || 0;
+            const labelParts = [p.name];
+            if (v.size) labelParts.push(v.size);
+            if (v.color) labelParts.push(`[${v.color}]`);
+            items.push({
+              productId: p.id,
+              variantId: v.id,
+              productName: labelParts.join(' '),
+              quantity: qty,
+              unitPrice,
+              subtotal: qty * unitPrice
+            });
+          }
+        }
+      } else {
         const qty = quantities[p.id] || 0;
-        const unitPrice = p.prices[tier] || 0;
-        return {
-          productId: p.id,
-          productName: p.name,
-          quantity: qty,
-          unitPrice,
-          subtotal: qty * unitPrice
-        };
-      })
-      .filter((item) => item.quantity > 0);
+        if (qty > 0) {
+          const unitPrice = p.prices[tier] || 0;
+          items.push({
+            productId: p.id,
+            productName: p.name,
+            quantity: qty,
+            unitPrice,
+            subtotal: qty * unitPrice
+          });
+        }
+      }
+    }
+
+    return items;
   });
 
   readonly totalBags = computed<number>(() =>
     this.cartItems().reduce((acc, item) => acc + item.quantity, 0)
   );
 
-  readonly totalAmount = computed<number>(() =>
-    this.cartItems().reduce((acc, item) => acc + item.subtotal, 0)
-  );
+  readonly totalAmount = computed<number>(() => {
+    const itemsTotal = this.cartItems().reduce((acc, item) => acc + item.subtotal, 0);
+    const shipping = this.selectedDeliveryMode() === 'CORREO' ? (Number(this.shippingCost()) || 0) : 0;
+    return itemsTotal + shipping;
+  });
 
   readonly isStockExceeded = computed<boolean>(() => {
     const quantities = this.draftQuantities();
+    const isVar = this.isVariantMode();
+    if (isVar) {
+      return this.products().some((p) => {
+        if (p.variants && p.variants.length > 0) {
+          const totalVariantQty = p.variants.reduce(
+            (sum, v) => sum + (quantities[`${p.id}__${v.id}`] || 0),
+            0
+          );
+          return totalVariantQty > p.availableStock;
+        }
+        return (quantities[p.id] || 0) > p.availableStock;
+      });
+    }
     return this.products().some((p) => (quantities[p.id] || 0) > p.availableStock);
   });
 
@@ -250,6 +320,43 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     this._loadDriverAssignmentMode(cmp_uuid);
     this._loadAllowNegativeStock(cmp_uuid);
     this._loadDrivers(cmp_uuid);
+
+    // Cargar Configuración de Modalidad de Venta
+    this._companySettingsService.getCompanySettings(cmp_uuid).subscribe({
+      next: (res) => {
+        if (res?.data && Array.isArray(res.data)) {
+          const modeSetting = res.data.find((s) => s.cmps_key === 'PRODUCT_SALES_MODE');
+          if (modeSetting && modeSetting.cmps_value === 'VARIANT') {
+            this.salesMode.set('VARIANT');
+            this._loadVariants(cmp_uuid);
+          } else {
+            this.salesMode.set('PRODUCT');
+          }
+
+          const deliverySetting = res.data.find((s) => s.cmps_key === 'ENABLED_DELIVERY_MODES');
+          if (deliverySetting?.cmps_value) {
+            const modes = String(deliverySetting.cmps_value)
+              .split(',')
+              .map((m: string) => m.trim().toUpperCase())
+              .filter(Boolean);
+            if (modes.length > 0) {
+              this.enabledDeliveryModes.set(modes);
+              this.selectedDeliveryMode.set(modes[0]);
+            }
+          }
+        }
+      },
+      error: (err) => {
+        console.warn('No se pudo cargar la configuración de ventas de la empresa:', err);
+      }
+    });
+
+    this._companyShippingCarriersService.getCompanyCarriers(cmp_uuid).subscribe({
+      next: (res) => {
+        const active = (res?.data || []).filter((c) => c.cmpshc_active);
+        this.companyShippingCarriers.set(active);
+      }
+    });
 
     // Cargar Clientes
     this._customerService.getCustomers(cmp_uuid).subscribe({
@@ -348,7 +455,8 @@ export class NewOrderComponent implements OnInit, OnDestroy {
         stock,
         reservedStock,
         availableStock,
-        prices: priceMap
+        prices: priceMap,
+        rawPrices: p.prices || []
       };
     });
 
@@ -360,6 +468,82 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       initialDraft[prod.id] = 0;
     }
     this.draftQuantities.set(initialDraft);
+
+    if (this.isVariantMode()) {
+      this._loadVariants(cmp_uuid);
+    }
+  }
+
+  private _loadVariants(cmp_uuid: string): void {
+    this._productVariantService.getVariants(cmp_uuid, 1, 500).subscribe({
+      next: (res) => {
+        if (res?.data && Array.isArray(res.data)) {
+          const variantsByProduct: Record<string, ProductVariantInterface[]> = {};
+          for (const v of res.data) {
+            if (!variantsByProduct[v.prd_uuid]) {
+              variantsByProduct[v.prd_uuid] = [];
+            }
+            variantsByProduct[v.prd_uuid].push(v);
+          }
+
+          this.products.update((currentProds) => {
+            return currentProds.map((prod) => {
+              const pVars = variantsByProduct[prod.id] || [];
+              const mappedVariants: PosVariant[] = pVars.map((v) => {
+                const varPriceMap: Record<string, number> = {};
+                if (prod.rawPrices && Array.isArray(prod.rawPrices)) {
+                  for (const pr of prod.rawPrices) {
+                    if (pr.prdv_uuid === v.prdv_uuid) {
+                      const code = (pr.priceTier?.prct_code || pr.priceTier?.prct_name || 'C').toUpperCase();
+                      varPriceMap[code] = Number(pr.prdprc_price) || 0;
+                    }
+                  }
+                }
+                return {
+                  id: v.prdv_uuid,
+                  sku: v.prdv_sku,
+                  size: v.prdv_size,
+                  color: v.prdv_color,
+                  stock: v.product?.prd_currentstock || 0,
+                  prices: varPriceMap
+                };
+              });
+
+              return {
+                ...prod,
+                variants: mappedVariants
+              };
+            });
+          });
+        }
+      },
+      error: (err) => console.warn('Error al cargar variantes en POS:', err)
+    });
+  }
+
+  public toggleProductExpansion(productId: string): void {
+    this.expandedProductIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        next.add(productId);
+      }
+      return next;
+    });
+  }
+
+  public isProductExpanded(productId: string): boolean {
+    return this.expandedProductIds().has(productId);
+  }
+
+  public onShippingCarrierSelect(shpcUuid: string): void {
+    if (!shpcUuid) return;
+    const found = this.companyShippingCarriers().find((c) => c.shpc_uuid === shpcUuid);
+    if (found) {
+      this.shippingCarrier.set(found.shippingCarrier?.shpc_name || '');
+      this.shippingCost.set(Number(found.cmpshc_basecost) || 0);
+    }
   }
 
   private _loadDriverAssignmentMode(cmp_uuid: string): void {
@@ -426,6 +610,9 @@ export class NewOrderComponent implements OnInit, OnDestroy {
     }
     this.draftQuantities.set(initialDraft);
     this.orderNotes.set('');
+    this.shippingCarrier.set('');
+    this.trackingCode.set('');
+    this.shippingCost.set(0);
     this.orderStatus.set('PENDIENTE DE ENTREGA');
     this.paymentMethod.set('EFECTIVO');
     this.cashAmount.set(0);
@@ -644,12 +831,17 @@ export class NewOrderComponent implements OnInit, OnDestroy {
       ord_scheduleddate: this.scheduledDate() || getLocalDateYmd(),
       ord_requiresinvoice: this.orderRequiresInvoice(),
       ord_notes: this.orderNotes().trim() || null,
+      ord_deliverymode: this.selectedDeliveryMode(),
+      ord_shippingcarrier: this.selectedDeliveryMode() === 'CORREO' ? (this.shippingCarrier().trim() || null) : null,
+      ord_trackingcode: this.selectedDeliveryMode() === 'CORREO' ? (this.trackingCode().trim() || null) : null,
+      ord_shippingcost: this.selectedDeliveryMode() === 'CORREO' ? (Number(this.shippingCost()) || 0) : 0,
       ord_status: backendStatus,
       ...(backendStatus === 'PAGADO'
         ? { ord_paymentmethod, ord_cashamount, ord_transferamount }
         : {}),
       details: this.cartItems().map((item) => ({
         prd_uuid: item.productId,
+        prdv_uuid: item.variantId || null,
         ordd_quantity: item.quantity,
         ordd_unitprice: item.unitPrice,
         ordd_subtotal: item.subtotal

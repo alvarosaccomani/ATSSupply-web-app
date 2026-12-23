@@ -14,6 +14,8 @@ export type OrderCommissionType = 'NONE' | 'PERCENTAGE' | 'FIXED_PER_UNIT';
 
 export type PaymentMethod = 'EFECTIVO' | 'TRANSFERENCIA' | 'MIXTO';
 
+export type DeliveryMode = 'REPARTO_PROPIO' | 'CORREO' | 'RETIRO_LOCAL';
+
 export interface OrderDriverInterface {
   usr_uuid: string;
   usr_name?: string;
@@ -44,6 +46,10 @@ export interface OrderInterface {
   ord_commissionrate?: number;
   ord_commissionamount?: number;
   ord_notes?: string | null;
+  ord_deliverymode?: DeliveryMode | string;
+  ord_shippingcarrier?: string | null;
+  ord_trackingcode?: string | null;
+  ord_shippingcost?: number;
   ord_createdat?: Date | string;
   ord_updatedat?: Date | string;
   customer?: CustomerInterface;
@@ -67,8 +73,13 @@ export interface OrderCreateInput {
   ord_transferamount?: number;
   ord_requiresinvoice?: boolean;
   ord_notes?: string | null;
+  ord_deliverymode?: DeliveryMode | string;
+  ord_shippingcarrier?: string | null;
+  ord_trackingcode?: string | null;
+  ord_shippingcost?: number;
   details: {
     prd_uuid: string;
+    prdv_uuid?: string | null;
     ordd_quantity: number;
     ordd_unitprice: number;
     ordd_subtotal?: number;

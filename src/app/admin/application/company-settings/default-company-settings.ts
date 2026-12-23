@@ -92,5 +92,75 @@ export const DEFAULT_COMPANY_SETTINGS: DefaultCompanySettingTemplate[] = [
     dtp_uuid: 'c41b4853-bb62-4889-8866-d77c99689f1f',
     cmps_options: 'true,false',
     cmps_group: 'NOTIFICACIONES'
+  },
+  {
+    cmps_key: 'ENABLE_PRODUCTION_MODULE',
+    cmps_parameter: 'Módulo de Producción',
+    cmps_description: 'Habilita órdenes de producción, recetas BOM y gestión de máquinas.',
+    cmps_value: 'true',
+    cmps_datatype: 'boolean',
+    dtp_uuid: 'c41b4853-bb62-4889-8866-d77c99689f1f',
+    cmps_options: 'true,false',
+    cmps_group: 'MODULOS'
+  },
+  {
+    cmps_key: 'ENABLE_MANUFACTURING_COSTING',
+    cmps_parameter: 'Módulo de Costeo Industrial',
+    cmps_description: 'Activa la ruta de operaciones, cálculo de horas máquina y escandallo de costos.',
+    cmps_value: 'false',
+    cmps_datatype: 'boolean',
+    dtp_uuid: 'c41b4853-bb62-4889-8866-d77c99689f1f',
+    cmps_options: 'true,false',
+    cmps_group: 'MODULOS'
+  },
+  {
+    cmps_key: 'ENABLE_PRODUCT_VARIANTS',
+    cmps_parameter: 'Módulo de Variantes de Producto',
+    cmps_description: 'Permite gestionar variantes físicas (color, tamaño, terminación) y stock por variante.',
+    cmps_value: 'false',
+    cmps_datatype: 'boolean',
+    dtp_uuid: 'c41b4853-bb62-4889-8866-d77c99689f1f',
+    cmps_options: 'true,false',
+    cmps_group: 'MODULOS'
+  },
+  {
+    cmps_key: 'PRODUCT_SALES_MODE',
+    cmps_parameter: 'Modalidad de Venta de Artículos',
+    cmps_description: 'Define si en la toma de pedidos se venden productos base directos (PRODUCT) o presentaciones/variantes específicas (VARIANT).',
+    cmps_value: 'PRODUCT',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: 'PRODUCT,VARIANT',
+    cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'CURRENCY_DECIMALS',
+    cmps_parameter: 'Cantidad de Decimales en Moneda',
+    cmps_description: 'Define la cantidad de decimales a mostrar en costos, subtotales y precios (0, 2 o 4).',
+    cmps_value: '2',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: '0,2,4',
+    cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'CURRENCY_ROUNDING_MODE',
+    cmps_parameter: 'Modo de Redondeo en Moneda',
+    cmps_description: 'Define cómo se redondean los importes: HALF_UP (estándar), CEIL (arriba), FLOOR (abajo), TRUNC (truncar).',
+    cmps_value: 'HALF_UP',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: 'HALF_UP,CEIL,FLOOR,TRUNC',
+    cmps_group: 'VENTAS'
+  },
+  {
+    cmps_key: 'ENABLED_DELIVERY_MODES',
+    cmps_parameter: 'Modalidades de Entrega Habilitadas',
+    cmps_description: 'Modalidades disponibles separadas por coma: REPARTO_PROPIO, CORREO, RETIRO_LOCAL.',
+    cmps_value: 'REPARTO_PROPIO',
+    cmps_datatype: 'string',
+    dtp_uuid: '680fd25d-d138-408a-8929-693893c0e722',
+    cmps_options: '',
+    cmps_group: 'VENTAS'
   }
 ];

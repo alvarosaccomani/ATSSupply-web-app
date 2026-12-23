@@ -1,0 +1,600 @@
+<div class="container-fluid py-3">
+  <!-- Cabecera -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="d-flex align-items-center gap-3">
+      <a class="btn btn-outline-secondary btn-sm" routerLink="/admin/user/products">
+        <i class="bi bi-arrow-left me-1"></i>Volver a Productos
+      </a>
+      <div>
+        <h4 class="fw-bold text-dark mb-0">
+          <i class="bi bi-boxes text-primary me-2"></i>Presentaciones: {{ product()?.prd_name || 'Cargando...' }}
+        </h4>
+        <small class="text-muted">
+          Código: <strong>{{ product()?.prd_code || 'S/C' }}</strong> · Unidad: <strong>{{ product()?.prd_unitlabel || 'u.' }}</strong>
+        </small>
+      </div>
+    </div>
+  </div>
+
+  @if (successMessage()) {
+    <div class="alert alert-success py-2 small mb-3">
+      <i class="bi bi-check-circle-fill me-1"></i>{{ successMessage() }}
+    </div>
+  }
+
+  @if (errorMessage()) {
+    <div class="alert alert-danger py-2 small mb-3">
+      <i class="bi bi-exclamation-octagon-fill me-1"></i>{{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Alta rápida de presentación -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <h6 class="fw-bold small text-uppercase text-secondary mb-3">
+        <i class="bi bi-plus-circle me-1 text-primary"></i>Agregar Nueva Presentación
+      </h6>
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+          <label class="form-label small fw-semibold mb-1">Tamaño / Medida</label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="Ej: 15 CM"
+            [ngModel]="formSize()"
+            (ngModelChange)="formSize.set($event)"
+          />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small fw-semibold mb-1">Color</label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="Ej: Blanco, Dorado"
+            [ngModel]="formColor()"
+            (ngModelChange)="formColor.set($event)"
+          />
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">Acabado</label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="STANDARD"
+            [ngModel]="formFinish()"
+            (ngModelChange)="formFinish.set($event)"
+          />
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">SKU</label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="Opcional"
+            [ngModel]="formSku()"
+            (ngModelChange)="formSku.set($event)"
+          />
+        </div>
+        <div class="col-12 col-md-2 d-grid">
+          <button
+            type="button"
+            class="btn btn-sm btn-primary fw-semibold"
+            [disabled]="isSaving()"
+            (click)="saveVariant()"
+          >
+            @if (isSaving()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>Guardando...
+            } @else {
+              <i class="bi bi-plus-lg me-1"></i>Agregar
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla de presentaciones -->
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-3">Tamaño / Medida</th>
+            <th>Color</th>
+            <th>Acabado</th>
+            <th>SKU</th>
+            @for (tier of priceTiers(); track tier.prct_uuid) {
+              <th class="text-end">{{ tier.prct_name }}</th>
+            }
+            <th class="pe-3 text-end">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (isLoading()) {
+            <tr>
+              <td [attr.colspan]="5 + priceTiers().length" class="text-center py-4 text-muted">
+                <div class="spinner-border spinner-border-sm text-primary me-2"></div>Cargando presentaciones...
+              </td>
+            </tr>
+          } @else {
+            @for (variant of variants(); track variant.prdv_uuid) {
+              <tr>
+                <td class="ps-3 fw-semibold">{{ variant.prdv_size || 'Estándar' }}</td>
+                <td>
+                  <span class="badge bg-primary-subtle text-primary">{{ variant.prdv_color || 'Sin color' }}</span>
+                </td>
+                <td><small class="text-muted">{{ variant.prdv_finish || 'STANDARD' }}</small></td>
+                <td><code>{{ variant.prdv_sku || 'Auto' }}</code></td>
+                @for (tier of priceTiers(); track tier.prct_uuid) {
+                  <td class="text-end fw-semibold">
+                    @if (getVariantPrice(variant.prdv_uuid, tier.prct_uuid); as price) {
+                      {{ price | companyCurrency:currencyDecimals():currencyRoundingMode() }}
+                    } @else {
+                      <span class="text-muted small">-</span>
+                    }
+                  </td>
+                }
+                <td class="pe-3 text-end">
+                  <div class="btn-group btn-group-sm">
+                    <button
+                      type="button"
+                      class="btn btn-outline-success"
+                      title="Receta / Insumos (BOM)"
+                      (click)="openBomDrawer(variant)"
+                    >
+                      <i class="bi bi-diagram-3"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-info"
+                      title="Escandallo y Costo Industrial"
+                      (click)="openCostingDrawer(variant)"
+                    >
+                      <i class="bi bi-calculator"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-primary"
+                      title="Editar precios de esta presentación"
+                      (click)="openPricesModal(variant)"
+                    >
+                      <i class="bi bi-tag"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger"
+                      title="Eliminar presentación"
+                      (click)="deleteVariant(variant.prdv_uuid)"
+                    >
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="5 + priceTiers().length" class="text-center py-4 text-muted small">
+                  No hay presentaciones cargadas para este producto.
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Precios por Presentación -->
+@if (isPricesModalOpen()) {
+  <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-light">
+          <div>
+            <h5 class="modal-title fw-bold text-dark mb-0">
+              <i class="bi bi-tag-fill text-primary me-2"></i>Precios de Presentación
+            </h5>
+            <small class="text-muted">
+              {{ product()?.prd_name }} · {{ editingVariantForPrices()?.prdv_size || 'Estándar' }}
+              {{ editingVariantForPrices()?.prdv_color ? ' · ' + editingVariantForPrices()?.prdv_color : '' }}
+            </small>
+          </div>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="closePricesModal()"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="row g-3">
+            @for (item of variantTierPrices(); track item.prct_uuid) {
+              <div class="col-12 col-sm-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">{{ item.tierName }}</label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-white">$</span>
+                  <input
+                    type="number"
+                    class="form-control"
+                    min="0"
+                    step="1"
+                    [ngModel]="item.price"
+                    (ngModelChange)="updateVariantTierPrice(item.prct_uuid, $event)"
+                  />
+                </div>
+              </div>
+            } @empty {
+              <div class="col-12 text-center text-muted small py-2">
+                No hay listas de precios activas en la empresa.
+              </div>
+            }
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" (click)="closePricesModal()">Cancelar</button>
+          <button type="button" class="btn btn-primary fw-semibold" [disabled]="isSavingPrices()" (click)="saveVariantPrices()">
+            @if (isSavingPrices()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>Guardando...
+            } @else {
+              Guardar Precios
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Drawer Lateral Derecho: Escandallo y Costos -->
+@if (isCostingDrawerOpen()) {
+  <div class="costing-drawer-backdrop" (click)="closeCostingDrawer()"></div>
+  <aside class="costing-drawer shadow-lg bg-white d-flex flex-column">
+    <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">
+      <div>
+        <h5 class="fw-bold text-dark mb-0">
+          <i class="bi bi-calculator-fill text-info me-2"></i>Escandallo
+        </h5>
+        <small class="text-muted">
+          {{ product()?.prd_name }} · {{ selectedVariantForCosting()?.prdv_size || 'Estándar' }}
+          {{ selectedVariantForCosting()?.prdv_color ? ' · ' + selectedVariantForCosting()?.prdv_color : '' }}
+        </small>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeCostingDrawer()"></button>
+    </div>
+
+    <div class="p-3 overflow-auto flex-grow-1">
+      <!-- Resumen de Costos arriba -->
+      <div class="bg-light border rounded-3 p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-bold text-dark small text-uppercase">
+            <i class="bi bi-pie-chart-fill text-success me-1"></i>Costo Industrial Unitario
+          </span>
+          @if (isCalculatingCosting()) {
+            <span class="spinner-border spinner-border-sm text-success"></span>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-sm btn-link text-secondary p-0 text-decoration-none"
+              (click)="recalculateCosting()"
+            >
+              <i class="bi bi-arrow-repeat"></i> Actualizar
+            </button>
+          }
+        </div>
+
+        @if (costingData()) {
+          <div class="row g-2 text-center mb-2">
+            <div class="col-4">
+              <div class="bg-white rounded-2 p-2 border">
+                <small class="text-muted d-block" style="font-size: 0.7rem;">Materiales</small>
+                <strong class="text-dark">{{ costingData()?.prdc_materialscost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-white rounded-2 p-2 border">
+                <small class="text-muted d-block" style="font-size: 0.7rem;">Operaciones</small>
+                <strong class="text-dark">{{ costingData()?.prdc_operationscost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="bg-primary-subtle rounded-2 p-2 border border-primary-subtle">
+                <small class="text-primary d-block fw-semibold" style="font-size: 0.7rem;">TOTAL</small>
+                <strong class="text-primary">{{ costingData()?.prdc_totalcost | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Simulador rápido de % ganancia -->
+          <div class="bg-white rounded-2 p-2 border d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+              <small class="text-muted fw-semibold">Simular margen (%):</small>
+              <input
+                type="number"
+                class="form-control form-control-sm text-center"
+                style="width: 70px;"
+                [ngModel]="marginPercent()"
+                (ngModelChange)="marginPercent.set($event)"
+              />
+            </div>
+            <div class="text-end">
+              <small class="text-muted d-block" style="font-size: 0.7rem;">Precio sugerido</small>
+              <strong class="text-success">{{ suggestedSalePrice() | companyCurrency:currencyDecimals():currencyRoundingMode() }}</strong>
+            </div>
+          </div>
+        } @else {
+          <div class="text-center py-2 text-muted small">
+            Agregá un paso abajo para calcular automáticamente el costo.
+          </div>
+        }
+      </div>
+
+      <!-- Carga rápida de operación -->
+      <div class="bg-light p-3 rounded-3 border mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+          <small class="text-muted fw-semibold me-1">Plantillas:</small>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Impresión 3D FDM', 'MACHINE', 1, 330, 0)"
+          >
+            + Impresión 3D
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Desanclaje y limpieza', 'MANUAL_LABOR', 0, 0, 0)"
+          >
+            + Desanclaje
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm py-0 px-2"
+            style="font-size: 0.72rem;"
+            (click)="applyOperationPreset('Pegado y ensamble', 'MANUAL_LABOR', 0, 0, 0)"
+          >
+            + Pegado
+          </button>
+        </div>
+
+        @if (filteredCostParameters().length > 0) {
+          <div class="mb-2">
+            <select
+              class="form-select form-select-sm"
+              (change)="applyCostParameter($any($event.target).value)"
+            >
+              <option value="">-- Cargar desde Parámetros de Costo (Complejidad / Otros) --</option>
+              @for (param of filteredCostParameters(); track param.cmpc_uuid) {
+                <option [value]="param.cmpc_uuid">
+                  [{{ param.cmpc_category }}] {{ param.cmpc_label }} (${{ param.cmpc_value }})
+                </option>
+              }
+            </select>
+          </div>
+        }
+
+        <div class="row g-2 align-items-end">
+          <div class="col-7">
+            <label class="form-label small fw-semibold mb-1">Operación</label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              placeholder="Ej: Impresión 3D"
+              [ngModel]="opFormName()"
+              (ngModelChange)="opFormName.set($event)"
+            />
+          </div>
+          <div class="col-5">
+            <label class="form-label small fw-semibold mb-1">Duración (hs)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              class="form-control form-control-sm"
+              [ngModel]="opFormDuration()"
+              (ngModelChange)="opFormDuration.set($event)"
+            />
+          </div>
+          <div class="col-12 d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-primary fw-semibold flex-grow-1" (click)="addOperation()">
+              <i class="bi" [ngClass]="editingOperationUuid() ? 'bi-check-lg' : 'bi-plus-circle'"></i>
+              {{ editingOperationUuid() ? 'Guardar Cambios' : 'Agregar Paso' }}
+            </button>
+            @if (editingOperationUuid()) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelEditOperation()">
+                Cancelar
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="mt-2">
+          <button
+            type="button"
+            class="btn btn-link btn-sm p-0 text-decoration-none text-secondary"
+            (click)="showAdvancedCosting.set(!showAdvancedCosting())"
+          >
+            <i class="bi" [ngClass]="showAdvancedCosting() ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+            Opciones avanzadas
+          </button>
+          @if (showAdvancedCosting()) {
+            <div class="row g-2 mt-1 pt-2 border-top">
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">Recurso</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="opFormCategory()"
+                  (ngModelChange)="opFormCategory.set($event)"
+                >
+                  <option value="MACHINE">Máquina</option>
+                  <option value="MANUAL_LABOR">Mano de Obra</option>
+                  <option value="EXTERNAL_SERVICE">Tercerizado</option>
+                </select>
+              </div>
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">$/h</label>
+                <input
+                  type="number"
+                  class="form-control form-control-sm"
+                  [ngModel]="opFormHourlyCost()"
+                  (ngModelChange)="opFormHourlyCost.set($event)"
+                />
+              </div>
+              <div class="col-4">
+                <label class="form-label small fw-semibold mb-1">Fijo ($)</label>
+                <input
+                  type="number"
+                  class="form-control form-control-sm"
+                  [ngModel]="opFormFixedCost()"
+                  (ngModelChange)="opFormFixedCost.set($event)"
+                />
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Tabla de pasos -->
+      <div class="table-responsive border rounded-3 bg-white">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-2">#</th>
+              <th>Operación</th>
+              <th class="text-end">Tiempo</th>
+              <th class="text-end">Subtotal</th>
+              <th class="pe-2 text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (op of productOperations(); track op.prdo_uuid) {
+              <tr>
+                <td class="ps-2 fw-bold text-muted">{{ op.prdo_stepnumber }}</td>
+                <td class="fw-semibold">{{ op.prdo_name }}</td>
+                <td class="text-end">{{ op.prdo_durationhours }} hs</td>
+                <td class="text-end fw-bold">{{ (op.subtotal || ((op.prdo_durationhours * op.prdo_hourlycost) + op.prdo_fixedcost)) | companyCurrency:currencyDecimals():currencyRoundingMode() }}</td>
+                <td class="pe-2 text-end">
+                  <button
+                    type="button"
+                    class="btn btn-sm text-primary p-0 me-2"
+                    title="Editar paso"
+                    (click)="editOperation(op)"
+                  >
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm text-danger p-0"
+                    title="Eliminar paso"
+                    (click)="deleteOperation(op.prdo_uuid)"
+                  >
+                    <i class="bi bi-x-circle"></i>
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="text-center py-3 text-muted small">Sin operaciones cargadas.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </aside>
+}
+
+<!-- Drawer Lateral Derecho: Receta / Insumos (BOM) -->
+@if (isBomDrawerOpen()) {
+  <div class="costing-drawer-backdrop" (click)="closeBomDrawer()"></div>
+  <aside class="costing-drawer shadow-lg bg-white d-flex flex-column">
+    <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">
+      <div>
+        <h5 class="fw-bold text-dark mb-0">
+          <i class="bi bi-diagram-3-fill text-success me-2"></i>Receta / Insumos (BOM)
+        </h5>
+        <small class="text-muted">
+          {{ product()?.prd_name }} · {{ selectedVariantForBom()?.prdv_size || 'Estándar' }}
+          {{ selectedVariantForBom()?.prdv_color ? ' · ' + selectedVariantForBom()?.prdv_color : '' }}
+        </small>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="closeBomDrawer()"></button>
+    </div>
+
+    <div class="p-3 overflow-auto flex-grow-1">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <small class="text-muted">Insumos consumidos por cada unidad fabricada.</small>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-primary"
+          [disabled]="availableSupplies().length === 0"
+          (click)="addBomItem()"
+        >
+          <i class="bi bi-plus-circle me-1"></i>Agregar Insumo
+        </button>
+      </div>
+
+      @if (isLoadingBom()) {
+        <div class="text-center py-4 text-muted small">
+          <div class="spinner-border spinner-border-sm text-primary me-1"></div>Cargando receta...
+        </div>
+      } @else if (availableSupplies().length === 0) {
+        <div class="alert alert-warning py-2 small">
+          No hay insumos dados de alta en el catálogo de productos.
+        </div>
+      } @else {
+        <div class="d-flex flex-column gap-3">
+          @for (item of bomItems(); track $index) {
+            <div class="row g-2 mx-0 align-items-center bg-light p-2 rounded-2 border">
+              <div class="col-7">
+                <label class="form-label small text-muted mb-1">Materia Prima</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="item.prd_uuid_supply"
+                  (ngModelChange)="updateBomItemSupply($index, $event)"
+                >
+                  @for (sup of availableSupplies(); track sup.prd_uuid) {
+                    <option [value]="sup.prd_uuid">{{ sup.prd_name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-4">
+                <label class="form-label small text-muted mb-1">Consumo</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  class="form-control form-control-sm"
+                  [ngModel]="item.quantityPerUnit"
+                  (ngModelChange)="updateBomItemQuantity($index, $event)"
+                />
+              </div>
+              <div class="col-1 text-end align-self-end pb-1">
+                <button
+                  type="button"
+                  class="btn btn-sm text-danger p-0"
+                  title="Quitar insumo"
+                  (click)="removeBomItem($index)"
+                >
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <div class="text-center py-4 text-muted small border rounded-3 bg-light">
+              Sin insumos cargados para esta presentación.
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="p-3 border-top bg-light d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary" (click)="closeBomDrawer()">Cancelar</button>
+      <button type="button" class="btn btn-success fw-semibold" [disabled]="isSavingBom()" (click)="saveBom()">
+        @if (isSavingBom()) {
+          <span class="spinner-border spinner-border-sm me-1"></span>Guardando...
+        } @else {
+          Guardar Receta
+        }
+      </button>
+    </div>
+  </aside>
+}

@@ -43,6 +43,10 @@ export const USER_ROUTES: Routes = [
         loadComponent: () => import('./products/products').then((m) => m.Products)
       },
       {
+        path: 'products/:prdUuid/variants',
+        loadComponent: () => import('./product-variants/product-variants').then((m) => m.ProductVariants)
+      },
+      {
         path: 'price-tiers',
         loadComponent: () => import('./price-tiers/price-tiers').then((m) => m.PriceTiers)
       },
@@ -53,6 +57,14 @@ export const USER_ROUTES: Routes = [
       {
         path: 'deposits',
         loadComponent: () => import('./deposits/deposits').then((m) => m.Deposits)
+      },
+      {
+        path: 'cost-parameters',
+        loadComponent: () => import('./cost-parameters/cost-parameters').then((m) => m.CostParameters)
+      },
+      {
+        path: 'company-shipping-carriers',
+        loadComponent: () => import('./company-shipping-carriers/company-shipping-carriers').then((m) => m.CompanyShippingCarriers)
       },
       {
         path: 'stock-movements',
