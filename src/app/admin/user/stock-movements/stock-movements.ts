@@ -44,8 +44,17 @@ export class StockMovements implements OnInit {
   readonly selectedProductUuid = signal<string>('');
   readonly selectedType = signal<string>('');
   readonly selectedDepositUuid = signal<string>('');
-  readonly filterStartDate = signal<string>('');
-  readonly filterEndDate = signal<string>('');
+  readonly filterStartDate = signal<string>(this._getOffsetDateYmd(-30));
+  readonly filterEndDate = signal<string>(this._getOffsetDateYmd(0));
+
+  private _getOffsetDateYmd(daysOffset: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + daysOffset);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
   readonly searchQuery = signal<string>('');
 
   // Modal de Ajuste Manual
@@ -197,6 +206,7 @@ export class StockMovements implements OnInit {
   public fetchMovements(cmpUuid: string): void {
     const filters: StockMovementFilters = {};
     if (this.selectedProductUuid()) filters.prd_uuid = this.selectedProductUuid();
+    if (this.selectedDepositUuid()) filters.dep_uuid = this.selectedDepositUuid();
     if (this.selectedType()) filters.type = this.selectedType();
     if (this.filterStartDate()) filters.start_date = this.filterStartDate();
     if (this.filterEndDate()) filters.end_date = this.filterEndDate();
