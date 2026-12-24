@@ -1666,6 +1666,10 @@ export class DeliveryComponent implements OnInit, OnDestroy {
     cashAmount?: number,
     transferAmount?: number
   ): void {
+    if (this.stockDeductionMode() === 'ON_TRUCK_LOAD' && !this.isTruckDispatched()) {
+      this.errorMessage.set('Primero debés despachar la camioneta para habilitar las entregas.');
+      return;
+    }
     if (this.isOrderBlockedByNoStock(orderId)) return;
     const cmp_uuid = this._companyContext.activeCompany()?.cmp_uuid;
     if (!cmp_uuid) return;
