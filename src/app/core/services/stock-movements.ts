@@ -10,6 +10,7 @@ import {
 
 export interface StockMovementFilters {
   prd_uuid?: string;
+  dep_uuid?: string;
   type?: string;
   start_date?: string;
   end_date?: string;
@@ -35,6 +36,7 @@ export class StockMovementsService {
 
     if (filters) {
       if (filters.prd_uuid) params = params.set('prd_uuid', filters.prd_uuid);
+      if (filters.dep_uuid) params = params.set('dep_uuid', filters.dep_uuid);
       if (filters.type) params = params.set('type', filters.type);
       if (filters.start_date) params = params.set('start_date', filters.start_date);
       if (filters.end_date) params = params.set('end_date', filters.end_date);
