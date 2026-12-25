@@ -178,7 +178,7 @@ export class CustomersComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
 
-    this._customerService.getCustomers(cmp_uuid).subscribe({
+    this._customerService.getCustomers(cmp_uuid, this.searchQuery() || undefined).subscribe({
       next: (res) => {
         this.isLoading.set(false);
         if (res?.data && Array.isArray(res.data)) {
