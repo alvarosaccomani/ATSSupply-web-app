@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
@@ -7,6 +7,14 @@ import {
   ProductionOrderResultsInterface,
   ProductionOrderSingleResultInterface
 } from '@interfaces/production-order';
+
+export interface ProductionOrderFilters {
+  prd_uuid?: string;
+  mch_uuid?: string;
+  status?: string;
+  start_date?: string;
+  end_date?: string;
+}
 
 @Injectable({
   providedIn: 'root'
@@ -19,22 +27,31 @@ export class ProductionOrderService {
    */
   public getProductionOrders(
     cmp_uuid: string,
-    filter?: string,
+    filter?: string | ProductionOrderFilters,
     page?: number,
     perPage?: number
   ): Observable<ProductionOrderResultsInterface> {
     const headers = new HttpHeaders().set('content-type', 'application/json');
     let url = `${environment.apiUrl}production-orders/${cmp_uuid}`;
-    if (filter) {
+    let params = new HttpParams();
+
+    if (typeof filter === 'string' && filter) {
       url += `/${filter}`;
+    } else if (filter && typeof filter === 'object') {
+      if (filter.prd_uuid) params = params.set('prd_uuid', filter.prd_uuid);
+      if (filter.mch_uuid) params = params.set('mch_uuid', filter.mch_uuid);
+      if (filter.status) params = params.set('status', filter.status);
+      if (filter.start_date) params = params.set('start_date', filter.start_date);
+      if (filter.end_date) params = params.set('end_date', filter.end_date);
     }
+
     if (page) {
       url += `/${page}`;
       if (perPage) {
         url += `/${perPage}`;
       }
     }
-    return this._http.get<ProductionOrderResultsInterface>(url, { headers });
+    return this._http.get<ProductionOrderResultsInterface>(url, { headers, params });
   }
 
   /**
