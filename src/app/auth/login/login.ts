@@ -74,8 +74,8 @@ export class Login {
         error: (err) => {
           this.isLoading.set(false);
           const msg =
-            err.error?.message ||
             err.error?.error ||
+            err.error?.message ||
             'Error al iniciar sesión. Verificá tus credenciales o el estado de tu cuenta.';
           this.errorMessage.set(msg);
         }
