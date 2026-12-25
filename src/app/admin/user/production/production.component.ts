@@ -141,6 +141,19 @@ export class ProductionComponent implements OnInit {
   /**
    * Carga máquinas, productos terminados e historial de partes desde la API.
    */
+  // Filtros de órdenes de producción (backend)
+  readonly filterProductUuid = signal<string>('');
+  readonly filterMachineUuid = signal<string>('');
+  readonly filterDate = signal<string>(this._getTodayYmd());
+
+  private _getTodayYmd(): string {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
   public loadProductionData(): void {
     const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid || 'cmp-ats-001';
     this.isLoading.set(true);
@@ -221,7 +234,25 @@ export class ProductionComponent implements OnInit {
     });
 
     // 3. Cargar órdenes de producción
-    this._productionOrderService.getProductionOrders(cmpUuid).subscribe({
+    this.fetchProductionOrders(cmpUuid);
+  }
+
+  public onFilterChange(): void {
+    const cmpUuid = this._companyContext.activeCompany()?.cmp_uuid;
+    if (cmpUuid) {
+      this.fetchProductionOrders(cmpUuid);
+    }
+  }
+
+  public fetchProductionOrders(cmpUuid: string): void {
+    this._productionOrderService
+      .getProductionOrders(cmpUuid, {
+        prd_uuid: this.filterProductUuid() || undefined,
+        mch_uuid: this.filterMachineUuid() || undefined,
+        start_date: this.filterDate() || undefined,
+        end_date: this.filterDate() || undefined
+      })
+      .subscribe({
       next: (res) => {
         const list: ProductionOrderInterface[] = Array.isArray(res) ? res : res?.data || [];
         const inProgress = list.filter((order) => order.prdord_status === 'IN_PROGRESS');

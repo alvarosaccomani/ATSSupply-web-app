@@ -301,11 +301,47 @@
 
 <!-- Sección Inferior: Historial de Lotes Producidos Hoy -->
 <div class="ats-card p-3 p-lg-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h6 class="fw-bold mb-0 text-uppercase text-muted" style="font-size: 0.8rem;">
       <i class="bi bi-clock-history me-1 text-primary"></i>Últimos Lotes Fabricados en la Jornada
     </h6>
     <span class="badge bg-light text-dark border">{{ productionLogs().length }} partes</span>
+  </div>
+
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <select
+        class="form-select form-select-sm"
+        [value]="filterProductUuid()"
+        (change)="filterProductUuid.set($any($event.target).value); onFilterChange()"
+      >
+        <option value="">Todos los productos</option>
+        @for (p of products(); track p.prd_uuid) {
+          <option [value]="p.prd_uuid">{{ p.prd_name }}</option>
+        }
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <select
+        class="form-select form-select-sm"
+        [value]="filterMachineUuid()"
+        (change)="filterMachineUuid.set($any($event.target).value); onFilterChange()"
+      >
+        <option value="">Todas las máquinas</option>
+        @for (m of machines(); track m.mch_uuid) {
+          <option [value]="m.mch_uuid">{{ m.mch_name }}</option>
+        }
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <input
+        type="date"
+        class="form-control form-control-sm"
+        [value]="filterDate()"
+        (change)="filterDate.set($any($event.target).value); onFilterChange()"
+        title="Fecha de producción"
+      />
+    </div>
   </div>
 
   <div class="row g-3">
