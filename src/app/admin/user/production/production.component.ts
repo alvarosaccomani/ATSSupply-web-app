@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { CompanyContextService } from '@services/company-context';
 import { MachineService } from '@services/machines';
 import { ProductionOrderService } from '@services/production-orders';
+import { OrderService } from '@services/orders';
 import { ProductService } from '@services/products';
 import { DepositsService } from '@services/deposits';
 import { MachineInterface } from '@interfaces/machine';
@@ -40,6 +41,7 @@ export class ProductionComponent implements OnInit {
   private readonly _companyContext = inject(CompanyContextService);
   private readonly _machineService = inject(MachineService);
   private readonly _productionOrderService = inject(ProductionOrderService);
+  private readonly _orderService = inject(OrderService);
   private readonly _productService = inject(ProductService);
 
   // Estados de carga
@@ -141,6 +143,27 @@ export class ProductionComponent implements OnInit {
   /**
    * Carga máquinas, productos terminados e historial de partes desde la API.
    */
+  // Demanda de pedidos pendientes (hacia adelante) y planificación de producción
+  readonly pendingDemandMap = signal<Record<string, number>>({});
+  readonly productionPlan = computed(() => {
+    const demandMap = this.pendingDemandMap();
+    return this.products()
+      .map((p) => {
+        const stockActual = Number(p.prd_currentstock ?? (p as any).prd_stock ?? 0) || 0;
+        const demandaPendiente = demandMap[p.prd_uuid] || 0;
+        const aProducir = Math.max(0, demandaPendiente - stockActual);
+        return {
+          prd_uuid: p.prd_uuid,
+          productName: p.prd_name,
+          stockActual,
+          demandaPendiente,
+          aProducir
+        };
+      })
+      .filter((row) => row.demandaPendiente > 0 || row.stockActual > 0)
+      .sort((a, b) => b.aProducir - a.aProducir || b.demandaPendiente - a.demandaPendiente);
+  });
+
   // Filtros de órdenes de producción (backend)
   readonly filterProductUuid = signal<string>('');
   readonly filterMachineUuid = signal<string>('');
@@ -235,6 +258,23 @@ export class ProductionComponent implements OnInit {
 
     // 3. Cargar órdenes de producción
     this.fetchProductionOrders(cmpUuid);
+
+    // 4. Cargar demanda de pedidos pendientes para planificación
+    this._orderService.getOrders(cmpUuid, { status: 'PENDIENTE_DE_ENTREGA' }).subscribe({
+      next: (res) => {
+        const orders = Array.isArray(res?.data) ? res.data : [];
+        const map: Record<string, number> = {};
+        for (const ord of orders) {
+          const details = (ord.details || []) as any[];
+          for (const d of details) {
+            if (!d.prd_uuid) continue;
+            map[d.prd_uuid] = (map[d.prd_uuid] || 0) + (Number(d.ordd_quantity) || 0);
+          }
+        }
+        this.pendingDemandMap.set(map);
+      },
+      error: () => this.pendingDemandMap.set({})
+    });
   }
 
   public onFilterChange(): void {
