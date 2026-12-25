@@ -234,7 +234,7 @@ export class Products implements OnInit {
     });
 
     // Cargar catálogo de productos
-    this._productService.getProducts(cmpUuid).subscribe({
+    this._productService.getProducts(cmpUuid, this.searchQuery().trim() || undefined).subscribe({
       next: (res) => {
         const list = Array.isArray(res) ? res : res?.data || [];
         this.products.set(list);
