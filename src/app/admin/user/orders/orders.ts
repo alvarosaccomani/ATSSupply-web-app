@@ -144,8 +144,17 @@ export class Orders implements OnInit {
   readonly invoiceFilter = signal<'ALL' | 'WITH_INVOICE' | 'WITHOUT_INVOICE'>('ALL');
   readonly onlyDeficitFilter = signal<boolean>(false);
   readonly dateFilterField = signal<'scheduled' | 'order'>('scheduled');
-  readonly startDate = signal<string>('');
-  readonly endDate = signal<string>('');
+  readonly startDate = signal<string>(this._getOffsetDateYmd(-30));
+  readonly endDate = signal<string>(this._getOffsetDateYmd(0));
+
+  private _getOffsetDateYmd(daysOffset: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + daysOffset);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
   readonly searchQuery = signal<string>('');
 
   // Modal de Detalle
