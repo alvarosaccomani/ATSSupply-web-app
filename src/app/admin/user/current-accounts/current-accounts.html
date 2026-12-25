@@ -13,6 +13,34 @@
     </div>
   </div>
 
+  <!-- Resumen de Antigüedad de Saldos -->
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="ats-card p-2 text-center">
+        <small class="text-muted d-block">0 - 7 días</small>
+        <span class="fw-bold text-dark">{{ formatMoney(agingSummary().d0_7) }}</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="ats-card p-2 text-center">
+        <small class="text-muted d-block">8 - 15 días</small>
+        <span class="fw-bold text-warning-emphasis">{{ formatMoney(agingSummary().d8_15) }}</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="ats-card p-2 text-center">
+        <small class="text-muted d-block">16 - 30 días</small>
+        <span class="fw-bold text-danger">{{ formatMoney(agingSummary().d16_30) }}</span>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="ats-card p-2 text-center" style="background: #fee2e2;">
+        <small class="text-danger d-block">+30 días</small>
+        <span class="fw-bold text-danger">{{ formatMoney(agingSummary().d30plus) }}</span>
+      </div>
+    </div>
+  </div>
+
   <div class="mb-3">
     <input
       type="text"
@@ -54,6 +82,15 @@
             </div>
 
             <div class="d-flex align-items-center gap-3">
+              <span
+                class="badge"
+                [class.bg-secondary]="acc.maxDaysOverdue <= 7"
+                [class.bg-warning]="acc.maxDaysOverdue > 7 && acc.maxDaysOverdue <= 30"
+                [class.text-dark]="acc.maxDaysOverdue > 7 && acc.maxDaysOverdue <= 30"
+                [class.bg-danger]="acc.maxDaysOverdue > 30"
+              >
+                {{ acc.maxDaysOverdue }} d.
+              </span>
               <span class="fw-bold fs-5 text-danger">{{ formatMoney(acc.totalDebt) }}</span>
               <i
                 class="bi"

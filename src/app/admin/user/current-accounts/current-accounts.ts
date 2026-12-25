@@ -10,6 +10,7 @@ export interface CurrentAccountMovement {
   ord_uuid: string;
   orderNumber: string;
   dateDisplay: string;
+  daysOverdue: number;
   status: string;
   itemsSummary: string;
   total: number;
@@ -20,6 +21,7 @@ export interface CustomerCurrentAccount {
   customerName: string;
   customerPhone: string;
   totalDebt: number;
+  maxDaysOverdue: number;
   movements: CurrentAccountMovement[];
 }
 
@@ -54,6 +56,22 @@ export class CurrentAccounts {
   readonly totalGlobalDebt = computed<number>(() =>
     this.filteredAccounts().reduce((sum, acc) => sum + acc.totalDebt, 0)
   );
+
+  readonly agingSummary = computed(() => {
+    let d0_7 = 0;
+    let d8_15 = 0;
+    let d16_30 = 0;
+    let d30plus = 0;
+    for (const acc of this.filteredAccounts()) {
+      for (const m of acc.movements) {
+        if (m.daysOverdue <= 7) d0_7 += m.total;
+        else if (m.daysOverdue <= 15) d8_15 += m.total;
+        else if (m.daysOverdue <= 30) d16_30 += m.total;
+        else d30plus += m.total;
+      }
+    }
+    return { d0_7, d8_15, d16_30, d30plus };
+  });
 
   constructor() {
     effect(() => {
@@ -101,12 +119,17 @@ export class CurrentAccounts {
               ? rawDetails.map((d: any) => `${d.ordd_quantity}x ${d.product?.prd_name || 'Producto'}`).join(', ')
               : 'Sin detalle';
 
-          const dateYmd = extractScheduledDateYmd(ord);
+          const dateYmd =
+            (ord.ord_deliverydate || '').toString().slice(0, 10) ||
+            extractScheduledDateYmd(ord) ||
+            (ord.ord_orderdate || '').toString().slice(0, 10);
+          const daysOverdue = this._computeDaysOverdue(dateYmd);
 
           const movement: CurrentAccountMovement = {
             ord_uuid: ord.ord_uuid,
             orderNumber: formatOrderNumber(ord),
             dateDisplay: dateYmd ? formatYmdToDisplay(dateYmd) : '-',
+            daysOverdue,
             status: ord.ord_status === 'CUENTA_CORRIENTE' ? 'Cuenta Corriente' : 'Entregado Debe',
             itemsSummary,
             total
@@ -115,6 +138,7 @@ export class CurrentAccounts {
           const existing = grouped.get(cusUuid);
           if (existing) {
             existing.totalDebt += total;
+            existing.maxDaysOverdue = Math.max(existing.maxDaysOverdue, daysOverdue);
             existing.movements.push(movement);
           } else {
             grouped.set(cusUuid, {
@@ -122,6 +146,7 @@ export class CurrentAccounts {
               customerName,
               customerPhone,
               totalDebt: total,
+              maxDaysOverdue: daysOverdue,
               movements: [movement]
             });
           }
@@ -146,6 +171,15 @@ export class CurrentAccounts {
 
   public onSearchChange(value: string): void {
     this.searchTerm.set(value);
+  }
+
+  private _computeDaysOverdue(dateYmd: string): number {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) return 0;
+    const [y, m, d] = dateYmd.split('-').map(Number);
+    const refUtc = Date.UTC(y, m - 1, d);
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.max(0, Math.floor((todayUtc - refUtc) / 86400000));
   }
 
   public formatMoney(amount: number): string {
